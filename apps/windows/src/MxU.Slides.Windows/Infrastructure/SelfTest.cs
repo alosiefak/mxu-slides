@@ -1020,6 +1020,35 @@ public sealed partial class SelfTest(MainWindow window, MainViewModel model, str
     /// brightened all the way and with a left edge blend, must come out white on the right and
     /// fade to black at the left edge.
     /// </summary>
+    /// <summary>
+    /// Screens &amp; Settings' Audience picker takes effect at once, without Save (found at church on
+    /// 2026-11-28: the choice was lost when the window was closed with its ✕). Uses a display name no
+    /// PC has, so nothing ever opens on a real screen.
+    /// </summary>
+    private async Task QuickPickerCheck(OutputManager outputs)
+    {
+        const string fake = @"\\.\DISPLAY-MXU-SELFTEST";
+        var before = outputs.AssignedDisplay(OutputRole.Audience);
+        try
+        {
+            outputs.AssignDisplay(OutputRole.Audience, fake, "Self-test display");
+            var settings = new SettingsWindow(model, outputs) { Owner = window };
+            settings.Show();
+            await Delay(500);
+            var picker = Descendants<System.Windows.Controls.ComboBox>(settings).FirstOrDefault(c => c.Name == "AudienceCombo");
+            // The made-up display isn't in the list, so the picker opens on "Off / preview window": clear it, then choose that.
+            if (picker is not null) { picker.SelectedIndex = -1; picker.SelectedIndex = 0; }
+            await Delay(200);
+            settings.Close(); // the ✕, not Save
+            await Delay(200);
+            Check("the quick Audience picker takes effect without Save", picker is not null && outputs.AssignedDisplay(OutputRole.Audience) is null);
+        }
+        finally
+        {
+            outputs.AssignDisplay(OutputRole.Audience, before, before is null ? null : before);
+        }
+    }
+
     private async Task ScreensCheck()
     {
         if (model.Outputs is not { } outputs) return;
@@ -1027,6 +1056,7 @@ public sealed partial class SelfTest(MainWindow window, MainViewModel model, str
         Check("the screen setup starts with an Audience and a Stage screen",
             config.Screens.Count(s => config.Role(s.Id) == Core.Outputs.ScreenRole.Audience) >= 1
             && config.Screens.Any(s => config.Role(s.Id) == Core.Outputs.ScreenRole.Confidence));
+        await QuickPickerCheck(outputs);
         if (RenderCapability.Tier >> 16 == 0 || OutputAdjustEffect.Shader is null)
         {
             Skip("output corrections", "no graphics card with pixel shader 3.0");

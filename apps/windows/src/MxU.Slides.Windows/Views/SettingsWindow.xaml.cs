@@ -97,15 +97,58 @@ public partial class SettingsWindow : Window
         LibraryPath.Text = $"Your songs, services and media live in {s.LibraryPath}. Backups are below.";
     }
 
+    /// <summary>True while <see cref="LoadDisplays"/> fills the pickers, so filling them isn't taken as a choice.</summary>
+    private bool loadingDisplays;
+
     private void LoadDisplays()
     {
-        var displays = Displays.All();
-        var choices = new List<DisplayChoice> { new(null, displays.Count > 1 ? "Off / preview window" : "Preview window (one screen connected)") };
-        choices.AddRange(displays.Select(d => new DisplayChoice(d.DeviceName, d.Label)));
-        AudienceCombo.ItemsSource = choices;
-        StageCombo.ItemsSource = choices;
-        AudienceCombo.SelectedItem = choices.FirstOrDefault(c => c.DeviceName == outputs.AssignedDisplay(OutputRole.Audience)) ?? choices[0];
-        StageCombo.SelectedItem = choices.FirstOrDefault(c => c.DeviceName == outputs.AssignedDisplay(OutputRole.Stage)) ?? choices[0];
+        loadingDisplays = true;
+        try
+        {
+            var displays = Displays.All();
+            var choices = new List<DisplayChoice> { new(null, displays.Count > 1 ? "Off / preview window" : "Preview window (one screen connected)") };
+            choices.AddRange(displays.Select(d => new DisplayChoice(d.DeviceName, d.Label)));
+            AudienceCombo.ItemsSource = choices;
+            StageCombo.ItemsSource = choices;
+            AudienceCombo.SelectedItem = choices.FirstOrDefault(c => c.DeviceName == outputs.AssignedDisplay(OutputRole.Audience)) ?? choices[0];
+            StageCombo.SelectedItem = choices.FirstOrDefault(c => c.DeviceName == outputs.AssignedDisplay(OutputRole.Stage)) ?? choices[0];
+        }
+        finally { loadingDisplays = false; }
+    }
+
+    /// <summary>
+    /// Choosing a display for Audience or Stage takes effect at once, like the Screens window.
+    /// (It used to wait for Save at the bottom of this long window, so closing with the ✕ quietly
+    /// threw the choice away: at church the picker said "TuTuLink" and the output stayed in its preview.)
+    /// </summary>
+    private void Display_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (loadingDisplays || sender is not System.Windows.Controls.ComboBox { SelectedItem: DisplayChoice choice }) return;
+        var role = sender == AudienceCombo ? OutputRole.Audience : OutputRole.Stage;
+        if (choice.DeviceName == outputs.AssignedDisplay(role)) return;
+
+        // The audience full screen over the operator's own screen hides the controls: ask first.
+        if (role == OutputRole.Audience && choice.DeviceName is { } chosen && Owner is not null
+            && chosen == Displays.ForWindow(new System.Windows.Interop.WindowInteropHelper(Owner).Handle)?.DeviceName
+            && MessageBox.Show(this, "The audience output would cover this window's screen, and you'd lose sight of the controls. Use it anyway?",
+                "MxU Slides", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        {
+            LoadDisplays(); // put the picker back
+            return;
+        }
+
+        // One display, one job: if the other output was on this display, it goes back to its preview window.
+        var other = role == OutputRole.Audience ? OutputRole.Stage : OutputRole.Audience;
+        if (choice.DeviceName is not null && outputs.AssignedDisplay(other) == choice.DeviceName)
+        {
+            outputs.AssignDisplay(other, null, null);
+            if (outputs.IsOnDisplay(other)) outputs.Hide(other);
+        }
+
+        outputs.AssignDisplay(role, choice.DeviceName, choice.DeviceName is null ? null : choice.Label); // saved to settings by the output configuration
+        if (choice.DeviceName is null && outputs.IsOnDisplay(role)) outputs.Hide(role);
+        outputs.Apply();
+        LoadDisplays();
     }
 
     // MARK: MIDI devices (apply straight away)
@@ -271,21 +314,7 @@ public partial class SettingsWindow : Window
     private void Save_Click(object sender, RoutedEventArgs e)
     {
         var s = model.Settings;
-        var audience = AudienceCombo.SelectedItem as DisplayChoice;
-        var stage = StageCombo.SelectedItem as DisplayChoice;
-        if (audience?.DeviceName is not null && audience.DeviceName == stage?.DeviceName)
-        {
-            MessageBox.Show(this, "Audience and Stage can't use the same display.", "MxU Slides", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-        var main = Displays.ForWindow(new System.Windows.Interop.WindowInteropHelper(Owner).Handle);
-        if (audience?.DeviceName is { } chosen && chosen == main?.DeviceName
-            && MessageBox.Show(this, "The audience output would cover this window's screen, and you'd lose sight of the controls. Use it anyway?",
-                "MxU Slides", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
-            return;
-
-        outputs.AssignDisplay(OutputRole.Audience, audience?.DeviceName, audience?.DeviceName is null ? null : audience.Label);
-        outputs.AssignDisplay(OutputRole.Stage, stage?.DeviceName, stage?.DeviceName is null ? null : stage.Label);
+        // The Audience and Stage displays are already applied as they're chosen (Display_Changed).
         s.OutputsOnAtLaunch = OutputsAtLaunch.IsChecked == true;
         s.PreventSleep = PreventSleep.IsChecked == true;
         if (ThemeCombo.SelectedItem is Core.Model.Theme theme) s.DefaultThemeId = theme.Id;

@@ -21,9 +21,9 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <TextBlock Text="Audience" VerticalAlignment="Center" />
-            <ComboBox x:Name="AudienceCombo" Grid.Column="1" />
+            <ComboBox x:Name="AudienceCombo" Grid.Column="1" SelectionChanged="Display_Changed" />
             <TextBlock Grid.Row="2" Text="Stage" VerticalAlignment="Center" />
-            <ComboBox x:Name="StageCombo" Grid.Row="2" Grid.Column="1" />
+            <ComboBox x:Name="StageCombo" Grid.Row="2" Grid.Column="1" SelectionChanged="Display_Changed" />
         </Grid>
         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
             <Button Content="Identify displays" Click="Identify_Click" Margin="0,0,8,0" />
