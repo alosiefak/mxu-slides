@@ -381,7 +381,10 @@ public sealed partial class SelfTest
         Save(panel, "150-spotted-passage-live-after-enter");
         model.StopSpotter();
         var gone = await Until(
-            () => Process.GetProcessesByName(Process.GetCurrentProcess().ProcessName).Any(p => p.Id != Environment.ProcessId && Priority(p) == ProcessPriorityClass.BelowNormal),
+            // Only a speech process this copy started: another copy of the app on the PC (the operator's own,
+            // listening for scripture) has its own, and counting that one failed the check on 2026-11-30.
+            () => Process.GetProcessesByName(Process.GetCurrentProcess().ProcessName).Any(p => p.Id != Environment.ProcessId
+                && Priority(p) == ProcessPriorityClass.BelowNormal && StartedAfterThisCopy(p)),
             still => !still, 5000);
         Check("stopping the spotter ends its speech process", !model.SpotterListening && !gone);
         panel.Close();
@@ -392,6 +395,13 @@ public sealed partial class SelfTest
     {
         try { return process.HasExited ? null : process.PriorityClass; }
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { return null; }
+    }
+
+    /// <summary>True for a process started after this copy of the app (so not another copy's speech process).</summary>
+    private static bool StartedAfterThisCopy(Process process)
+    {
+        try { return process.StartTime >= Process.GetCurrentProcess().StartTime; }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
     }
 
     /// <summary>

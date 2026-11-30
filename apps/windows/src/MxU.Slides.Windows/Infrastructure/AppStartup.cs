@@ -61,6 +61,8 @@ internal static class AppStartup
         var files = OpenRequests.Files(args, Environment.CurrentDirectory);
         if (files.Count > 0) window.Dispatcher.BeginInvoke(() => window.OpenFromOutside(files), DispatcherPriority.ApplicationIdle);
         model.StartWatchingMediaFiles();
+        // Read the sound inputs once now, off the UI thread, so the Bible window and Settings open at once.
+        Audio.AudioDeviceList.WarmUp();
         if (selfTest) return; // the self-test makes its own backups and opens the guide itself
         model.StartAutomaticBackups();
         if (OnboardingFlow.Needed(model.Library.Root, model.Library.IsNew))

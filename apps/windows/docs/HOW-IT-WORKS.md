@@ -1163,6 +1163,23 @@ A church that moves here from **OpenLP** has years of songs in it. **Screens & S
 **In the app.** `MainViewModel.ImportOpenLpAsync` (`ViewModels/MainViewModel.OpenLp.cs`) is the one call everything uses. It runs the importer on a background thread, shows progress in the notice bar, refreshes the library and opens the first song. `Views/OpenLpImportWindow.cs` is the window, with three stages in one: choose where the data is, a progress bar, then the summary with its **Copy** button. `Views/MainWindow.OpenLp.cs` opens it from Settings, from the welcome guide, and for a `.sqlite` or `.zip` picked in Import or dropped on the library. Like the ProPresenter import it is not an undo step; an imported song can be deleted, which moves it to the library's Trash.
 
 **Tests.** `tests/MxU.Slides.OpenLpImport.Tests` has no database file checked in. `Testing/OpenLpSampleData.cs` *builds* one each time, with the same SQLite package, in three layouts (OpenLP 2.0, 2.4, 3.x). Its dozen songs are invented, one per rule: a verse order with a missing verse, damaged XML, Yoruba letters, chords, both split marks. One test takes a fingerprint of the data folder before and after an import and checks that not a byte or a date changed. The self-test section `OpenLp` (`Infrastructure/SelfTest.OpenLp.cs`, pictures `95-openlp-…`) imports the same made-up data through the real window, puts a song live, and imports again to see that nothing doubles.
+
+## 64. Keeping typing quick: nothing slow on the UI thread
+
+At church on 28 November, typing in the app went wrong: letters arrived late, and pasted text landed in the box clicked a moment before. The app's own watchdog (`Infrastructure/HangWatch.cs`) had written down why: dozens of "UI thread blocked" lines of a quarter of a second to nearly two seconds, and one hang of five seconds with its call stack saved. WPF has **one** thread for the whole screen: drawing, every window, the keyboard and the mouse. While it does anything slow, a keystroke waits.
+
+**What was slow, and what changed:**
+
+| Freeze | Why | Now |
+|---|---|---|
+| 5 s, the first time an item with an effect (a lyric's shadow) was drawn | its pixel shader was compiled on the UI thread, inside a frame | `TransitionShaders.WarmUp` compiles the four effect shaders (`ItemEffect`, `OutputAdjustEffect`, `KeystoneEffect`, `TrailEffect`) at start-up on its own thread, before the transitions |
+| about 0.9 s opening the Bible window or Settings | both list the sound inputs, and Windows answers that by asking every device for its format (slow with virtual devices such as Voicemeeter) | `AudioDeviceList` remembers the list, reads it once at start-up off the UI thread (`WarmUp`), and forgets it only when Windows reports a device change: the watcher calls `Forget` *before* telling anyone, so a hot-plug still sees the new list |
+| about 0.5 s opening the lower-thirds gallery | 27 live tiles made in one go | `RebuildTiles` makes four, then `await Dispatcher.Yield(DispatcherPriority.Background)` lets waiting input through before the next four; a newer rebuild (a filter) stops an older one |
+
+**How it's measured** (`Infrastructure/SelfTest.Responsiveness.cs`, section `Responsiveness`). WPF handles the keyboard and mouse at `DispatcherPriority.Input`. The test repeatedly asks "how long does a job at Input priority wait?", which is how late a keystroke would be. A `FreezeWatcher` on a thread of its own pings the UI thread and, when a ping isn't answered within 250 ms, saves the UI thread's call stack *while it is still stuck* (`responsiveness-freezes.txt`). That file is how the three causes above were found: the stack pointed straight at `AudioDeviceList.InputDevices` and at the gallery's tile loop. The section opens each window the demo used for the first time, then runs a busy show (a motion background, an Arena song moving on, gallery lower thirds up and down, the opener window open) and checks typing waits under 100 ms for 95% of keys and nothing freezes for half a second.
+
+**The rule to keep:** never ask Windows, the disk or the network for something on the UI thread while a window opens. Ask on another thread, show what you know, and fill in the rest when the answer comes.
+
 ## Things to try, to learn by doing
 
 1. **Add a section name.** Make "Spontaneous" a recognised label. In `Lyrics/Reflow.cs`, add it to the list of names just above `LabelPattern`, then add a test in `ReflowTests.cs` and run `dotnet test`.

@@ -68,6 +68,9 @@ public sealed class KeystoneEffect : ShaderEffect
             ? ShaderCompiler.Compile("Keystone", Hlsl, target: "ps_2_0")
             : null;
 
+    /// <summary>Compiles the shader ahead of time on any thread (TransitionShaders.WarmUp).</summary>
+    internal static void Precompile() => ShaderCompiler.Compile("Keystone", Hlsl, target: "ps_2_0");
+
     /// <summary>True when this PC can draw keystone (on the graphics card or in software); otherwise objects draw unwarped.</summary>
     public static bool IsSupported => Shader is not null;
 

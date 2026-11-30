@@ -89,6 +89,9 @@ public sealed class OutputAdjustEffect : ShaderEffect
     public static PixelShader? Shader =>
         RenderCapability.IsPixelShaderVersionSupported(3, 0) ? ShaderCompiler.Compile("OutputAdjust", Hlsl) : null;
 
+    /// <summary>Compiles the shader ahead of time on any thread (TransitionShaders.WarmUp).</summary>
+    internal static void Precompile() => ShaderCompiler.Compile("OutputAdjust", Hlsl);
+
     public OutputAdjustEffect()
     {
         PixelShader = Shader;

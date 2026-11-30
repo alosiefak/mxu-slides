@@ -330,6 +330,13 @@ public static class TransitionShaders
             try
             {
                 var started = Environment.TickCount64;
+                // The item effects first: a lyric's shadow or glow can be on screen the moment the show starts.
+                // Compiled on the UI thread instead, the first one froze the app for five seconds (church, 2026-11-28).
+                ItemEffect.Precompile();
+                OutputAdjustEffect.Precompile();
+                KeystoneEffect.Precompile();
+                TrailEffect.Precompile();
+                Log.Info($"Effect shaders ready in {Environment.TickCount64 - started} ms");
                 foreach (var shader in Enum.GetValues<PictureShader>()) ShaderCompiler.Compile(Name(shader), Source(shader), target: Target);
                 foreach (var kind in WindowsTransitions.WindowsOnly)
                     foreach (var t in (double[])[0, 0.37, 0.5, 1])

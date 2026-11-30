@@ -41,6 +41,9 @@ public sealed class TrailEffect : ShaderEffect
 
     private static PixelShader? Shader => RenderCapability.IsPixelShaderVersionSupported(3, 0) ? ShaderCompiler.Compile("TrailEffect", Hlsl) : null;
 
+    /// <summary>Compiles the shader ahead of time on any thread (TransitionShaders.WarmUp).</summary>
+    internal static void Precompile() => ShaderCompiler.Compile("TrailEffect", Hlsl);
+
     /// <summary>True when this PC can blend trails on the graphics card; otherwise the trail is drawn under the item instead.</summary>
     public static bool IsSupported => Shader is not null;
 

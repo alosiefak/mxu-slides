@@ -45,11 +45,65 @@ public static class AudioDeviceList
     });
 
     /// <summary>Inputs Windows knows about, then any external feeds (DeckLink, NDI…) the app registered.</summary>
+    /// <remarks>
+    /// Windows' list is remembered: reading it asks every device for its format, which takes about
+    /// half a second on a PC with virtual devices (Voicemeeter), and windows that open on the UI
+    /// thread (the Bible window, Settings) froze the app while it did. It's read again only after
+    /// Windows says a device came, went or changed (<see cref="Forget"/>, called by the watcher before
+    /// anyone hears of the change). <see cref="WarmUp"/> reads it once when the app starts.
+    /// </remarks>
     public static IReadOnlyList<AudioInputDevice> InputDevices()
     {
-        var windows = Mta.Run(() => Endpoints(DataFlow.Capture).Select(d => new AudioInputDevice(d.Uid, d.Name, d.Channels, d.Rate)).ToList()) ?? [];
+        var windows = WindowsInputs();
         lock (externalGate) return [.. windows, .. externalInputs];
     }
+
+    private static readonly Lock inputsGate = new();
+    private static List<AudioInputDevice>? knownInputs;
+    private static int inputsVersion;
+    private static IDisposable? inputsWatch;
+    private static int windowsReads;
+
+    /// <summary>How many times Windows has been asked for its inputs (the tests check the list is remembered).</summary>
+    internal static int WindowsReads => Volatile.Read(ref windowsReads);
+
+    private static List<AudioInputDevice> WindowsInputs()
+    {
+        int version;
+        lock (inputsGate)
+        {
+            if (knownInputs is { } known) return known;
+            version = inputsVersion;
+        }
+        Interlocked.Increment(ref windowsReads);
+        var read = Mta.Run(() => Endpoints(DataFlow.Capture).Select(d => new AudioInputDevice(d.Uid, d.Name, d.Channels, d.Rate)).ToList());
+        if (read is null) return []; // Windows' audio service didn't answer: don't remember that, ask again next time
+        lock (inputsGate)
+        {
+            // Remember it only if no change was reported while it was being read.
+            if (version == inputsVersion) knownInputs = read;
+        }
+        // Make sure Windows tells us about changes from now on (registering is itself a Windows audio call: outside the lock).
+        if (Volatile.Read(ref inputsWatch) is null)
+        {
+            var watch = ListenForChanges(static () => { });
+            if (Interlocked.CompareExchange(ref inputsWatch, watch, null) is not null) watch.Dispose();
+        }
+        return read;
+    }
+
+    /// <summary>Drops the remembered inputs, so the next <see cref="InputDevices"/> asks Windows again.</summary>
+    public static void Forget()
+    {
+        lock (inputsGate)
+        {
+            knownInputs = null;
+            inputsVersion++;
+        }
+    }
+
+    /// <summary>Reads the inputs once on a thread of its own, so the first window that lists them opens at once.</summary>
+    public static void WarmUp() => _ = Task.Run(WindowsInputs);
 
     public static AudioInputDevice? InputDevice(string uid) => InputDevices().FirstOrDefault(d => d.Uid == uid);
 
@@ -206,6 +260,8 @@ internal sealed class AudioDeviceWatcher : IMMNotificationClient
 
     private void Fire()
     {
+        // First forget the remembered inputs, so every listener that looks them up sees the new list.
+        AudioDeviceList.Forget();
         Action? handlers;
         lock (gate) handlers = changed;
         handlers?.Invoke();

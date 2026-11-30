@@ -72,6 +72,7 @@ public sealed class LowerThirdGalleryWindow : Window
         loop.Start();
         Closed += (_, _) =>
         {
+            closed = true;
             loop.Stop();
             vm.PreviewChanged -= OnPreviewChanged;
             main.LiveOverlaysChanged -= OnLiveOverlaysChanged;
@@ -217,15 +218,34 @@ public sealed class LowerThirdGalleryWindow : Window
 
     // MARK: Tiles
 
-    private void RebuildTiles()
+    // Counts each rebuild, so a rebuild still adding tiles stops when a newer one (a filter changed) starts.
+    private int tilesGeneration;
+    private bool closed;
+
+    /// <summary>
+    /// The tiles, a few at a time. Each is a live scene of its design, and making all 27 at once held
+    /// the window (and the app) for half a second, so keystrokes and clicks waited (church, 2026-11-28).
+    /// After each few, the rest wait behind input; the first few appear at once.
+    /// </summary>
+    private async void RebuildTiles()
     {
+        var generation = ++tilesGeneration;
         foreach (var view in playing.Keys.Where(v => v != preview).ToList()) playing.Remove(view);
         foreach (var frame in frames.Keys.Where(f => f != previewFrame).ToList()) frames.Remove(frame);
         foreach (var view in resting.Keys.Where(v => v != preview).ToList()) resting.Remove(view);
         tiles.Children.Clear();
         tileFor.Clear();
-        foreach (var template in vm.Visible)
+        var made = 0;
+        foreach (var template in vm.Visible.ToList())
         {
+            if (made > 0 && made % 4 == 0)
+            {
+                PaintBehind();
+                MarkSelected();
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                if (generation != tilesGeneration || closed) return;
+            }
+            made++;
             var overlay = template.Make();
             var view = new SceneView { PlaysVideo = false, Width = 256, Height = 144, Letterbox = Brushes.Transparent };
             resting[view] = overlay;

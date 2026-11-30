@@ -285,7 +285,8 @@ public sealed partial class SelfTest(MainWindow window, MainViewModel model, str
             await Section("Assistant", AssistantCheck);
             await Section("Openers", OpenersCheck);
             await Section("KeyFeed", KeyFeedCheck);
-        await Section("OpenLp", OpenLpCheck);
+            await Section("OpenLp", OpenLpCheck);
+            await Section("Responsiveness", ResponsivenessCheck);
         }
         catch (Exception ex)
         {

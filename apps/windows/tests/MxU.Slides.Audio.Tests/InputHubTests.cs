@@ -271,4 +271,40 @@ public sealed class ExternalInputFeedTests
             AudioDeviceList.SetExternalInputDevices([]);
         }
     }
+
+    // Reading Windows' inputs took about half a second on a PC with virtual devices, and froze the
+    // windows that list them (2026-11-28). The list is remembered until Windows reports a change.
+
+    [Fact]
+    public void WindowsInputsAreRememberedUntilForgotten()
+    {
+        AudioDeviceList.Forget();
+        var first = AudioDeviceList.InputDevices();
+        var reads = AudioDeviceList.WindowsReads;
+        var again = AudioDeviceList.InputDevices();
+        Assert.Equal(reads, AudioDeviceList.WindowsReads);
+        Assert.Equal(first, again);
+        AudioDeviceList.Forget();
+        AudioDeviceList.InputDevices();
+        Assert.True(AudioDeviceList.WindowsReads > reads);
+    }
+
+    [Fact]
+    public async Task ADeviceChangeForgetsTheInputsBeforeListenersHear()
+    {
+        AudioDeviceList.InputDevices(); // remembered (and watching for changes)
+        var readsBefore = AudioDeviceList.WindowsReads;
+        var readsSeenByListener = -1;
+        var heard = new TaskCompletionSource();
+        using var listening = AudioDeviceList.ListenForChanges(() =>
+        {
+            // A listener looking the inputs up (as the input hub does on a hot-plug) must get a fresh read.
+            AudioDeviceList.InputDevices();
+            readsSeenByListener = AudioDeviceList.WindowsReads;
+            heard.TrySetResult();
+        });
+        AudioDeviceWatcher.Shared.Poke();
+        await heard.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.True(readsSeenByListener > readsBefore);
+    }
 }

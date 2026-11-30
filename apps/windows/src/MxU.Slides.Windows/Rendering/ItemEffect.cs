@@ -194,6 +194,9 @@ public sealed class ItemEffect : ShaderEffect
 
     private static PixelShader? Shader => RenderCapability.IsPixelShaderVersionSupported(3, 0) ? ShaderCompiler.Compile("ItemEffect", Hlsl) : null;
 
+    /// <summary>Compiles the shader ahead of time on any thread (TransitionShaders.WarmUp), so the first effect drawn doesn't freeze the screen.</summary>
+    internal static void Precompile() => ShaderCompiler.Compile("ItemEffect", Hlsl);
+
     /// <summary>True when this PC can draw item effects (a graphics card with pixel shader 3.0).</summary>
     public static bool IsSupported => Shader is not null;
 
