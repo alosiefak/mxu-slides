@@ -46,6 +46,21 @@ public sealed partial class SelfTest
         }
     }
 
+    /// <summary>The library list back to its plain top view: no search, tag, favourites, filter or open folder.</summary>
+    private void ResetLibraryView()
+    {
+        model.LibrarySearch = "";
+        model.LibraryTag = null;
+        model.LibraryFavoritesOnly = false;
+        model.LibraryFilter = 0;
+        model.LibraryShowsAll = false;
+        model.OpenLibraryFolder([]);
+    }
+
+    /// <summary>What the library list is set to, for a failing check's message.</summary>
+    private string LibraryViewState() =>
+        $"search \"{model.LibrarySearch}\", tag {model.LibraryTag ?? "none"}, favourites only {model.LibraryFavoritesOnly}, filter {model.LibraryFilter}, everything view {model.LibraryShowsAll}, {model.LibraryRows.Count} rows";
+
     private Presentation DepthSong(string name, string lyrics, string? folder = null, string? author = null, int? ccli = null)
     {
         var song = LyricTextImporter.MakePresentation(lyrics, fallbackTitle: name, linesPerSlide: 2);
@@ -68,11 +83,16 @@ public sealed partial class SelfTest
         DepthSong("Be Thou My Vision", "Verse 1\nBe Thou my vision O Lord of my heart\nNaught be all else to me save that Thou art", folder: "Hymns/Classic", author: "Dallan Forgaill");
         DepthSong("Cornerstone", "Verse 1\nMy hope is built on nothing less\nThan Jesus' blood and righteousness\n\nChorus\nChrist alone cornerstone\nWeak made strong in the Saviour's love", folder: "Modern");
         DepthSong("Oceans", "Verse 1\nYou call me out upon the waters\nThe great unknown where feet may fail", folder: "Modern", author: "Hillsong United", ccli: 6428767);
+        // Start from the library's plain top view: an earlier section can leave a search, a tag, a
+        // filter or a folder open (a full run failed these checks on 2026-12-02 for that reason).
+        ResetLibraryView();
         model.RefreshLibrary();
         await Delay(300);
 
-        Check("the library's top shows its folders, with how many are in each",
-            model.LibraryRows.OfType<LibraryFolderRowViewModel>().Select(f => (f.Name, f.Count)).Intersect([("Hymns", 2), ("Modern", 2)]).Count() == 2); // other sections may have made folders too
+        var folderRows = model.LibraryRows.OfType<LibraryFolderRowViewModel>().Select(f => (f.Name, f.Count)).ToList();
+        var topOk = folderRows.Intersect([("Hymns", 2), ("Modern", 2)]).Count() == 2; // other sections may have made folders too
+        Check("the library's top shows its folders, with how many are in each"
+            + (topOk ? "" : $" (it showed {string.Join(", ", folderRows.Take(8).Select(f => $"{f.Name} {f.Count}"))}; {LibraryViewState()})"), topOk);
         Check("…and an “All songs and presentations” row, then the songs in no folder",
             model.LibraryRows.FirstOrDefault() is LibraryAllRowViewModel && model.LibraryItems.Any(e => e.Name == "Amazing Grace"));
         SaveControl(panel, "100-library-folders");

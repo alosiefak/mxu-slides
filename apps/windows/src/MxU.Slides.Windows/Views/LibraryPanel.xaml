@@ -37,9 +37,11 @@
                      Tag="Search titles, lyrics, authors, CCLI numbers, media…" PreviewKeyDown="SearchBox_PreviewKeyDown"
                      ToolTip="Search the whole library: song titles, every lyric, authors, CCLI numbers, tags, media and music (Ctrl+F)" Margin="0,0,0,6" />
             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
-                <RadioButton x:Name="ShowAll" Content="All" Margin="0,0,10,2" IsChecked="True" Checked="Filter_Checked" Tag="0" />
-                <RadioButton Content="Songs" Margin="0,0,10,2" Checked="Filter_Checked" Tag="1" />
-                <RadioButton Content="Presentations" Margin="0,0,10,2" Checked="Filter_Checked" Tag="2" />
+                <!-- The filters don't take keyboard focus: arrow keys move a radio group's choice, and an
+                     operator who clicked "Songs" and then pressed → for the next slide would change the filter instead. -->
+                <RadioButton x:Name="ShowAll" Content="All" Margin="0,0,10,2" IsChecked="True" Checked="Filter_Checked" Tag="0" Focusable="False" />
+                <RadioButton Content="Songs" Margin="0,0,10,2" Checked="Filter_Checked" Tag="1" Focusable="False" />
+                <RadioButton Content="Presentations" Margin="0,0,10,2" Checked="Filter_Checked" Tag="2" Focusable="False" />
                 <RadioButton x:Name="ShowMedia" Content="Media" Margin="0,0,0,2" Checked="Filter_Checked" Tag="3"
                              ToolTip="Search pictures, videos and music" Visibility="{Binding IsLibrarySearching, Converter={StaticResource Visible}}" />
             </WrapPanel>
