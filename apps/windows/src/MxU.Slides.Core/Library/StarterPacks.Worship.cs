@@ -14,10 +14,27 @@ namespace MxU.Slides.Core.Library;
 // Windows-only part is the kinetic build on the lyrics: the theme itself carries a whole-text rise
 // the Mac plays, and KineticBuilds() lists the line-by-line builds the seeder saves beside it as
 // Windows extras (see KineticExtras), so on Windows the lines rise in one after another.
+//
+// Covenant and Anthem (Phase 16) are the church's two house looks, built the same way:
+// Covenant is elegant and calm, for hymns and scripture; Anthem is bold and modern, for
+// contemporary songs and announcements. Both set every word people type in Montserrat, the one
+// bundled family with Yoruba's under-dotted letters (ẹ ọ ṣ): DM Serif Display, Bebas Neue and
+// Poppins don't have them, so a Yoruba line in those fonts would show a different font's letter in
+// the middle of a word. DM Serif Display appears only as Covenant's big gold quotation mark, and
+// Bebas Neue only for the countdown's digits. Both looks also add three camera designs.
 public static partial class StarterPacks
 {
     /// <summary>True for the looks Windows adds (built here); the first four packs are the Mac's own.</summary>
     public static bool IsWorshipLook(this StarterPack pack) => pack >= StarterPack.Arena;
+
+    /// <summary>The church's two house looks (Phase 16): every word in a font with Yoruba's letters, and camera designs.</summary>
+    public static bool IsHouseLook(this StarterPack pack) => pack is StarterPack.Covenant or StarterPack.Anthem;
+
+    /// <summary>The camera designs' names (the house looks only), in the order they're listed.</summary>
+    public static readonly string[] CameraDesigns = ["Camera (Picture in Picture)", "Camera + Words", "Camera (Full) + Lower Third"];
+
+    /// <summary>The extra overlay item the house looks add beside the eleven every pack has: a framed camera box.</summary>
+    public const string CameraOverlayItem = "camera";
 
     /// <summary>
     /// The kinetic builds a worship look's designs carry on Windows: each placeholder (as the theme
@@ -45,6 +62,12 @@ public static partial class StarterPacks
 
         /// <summary>A slow focus pull out of a blur: refined, for the serif look.</summary>
         Focus,
+
+        /// <summary>A slow dissolve with the smallest drift upward: Covenant's calm, like breath.</summary>
+        Dissolve,
+
+        /// <summary>A confident lift: quicker than Arena's, with a longer fade so it never snaps (Anthem).</summary>
+        Lift,
     }
 
     /// <summary>
@@ -61,6 +84,12 @@ public static partial class StarterPacks
 
     /// <summary>The countdown digits: Bebas Neue's figures are all the same width, so a ticking clock never shifts.</summary>
     private const string CountdownDigits = "BebasNeue-Regular";
+
+    /// <summary>Anthem's colour bars run from this sky blue…</summary>
+    private const string AnthemAccent = "#3DB8FFFF";
+
+    /// <summary>…to this violet (a gradient reads as modern without a second loud colour).</summary>
+    private const string AnthemAccent2 = "#7C6CFFFF";
 
     private static WorshipLook WorshipLookOf(StarterPack pack) => pack switch
     {
@@ -85,6 +114,24 @@ public static partial class StarterPacks
             Plate: "#110F0CE6", Plate2: "#1E1A15E6", Backdrop: "#0F0D0BFF",
             Caps: false, Centered: true, LyricSize: 86, LyricLine: 1.12, LyricTracking: 0, KickerTracking: 10,
             Radius: 0, Motion: Motion.Focus, Rise: 22, Stagger: 0.32, Shadow: "#00000080"),
+        // Covenant: warm ivory words, a muted gold accent, generous spacing (Yoruba's tone marks
+        // above and under-dots below need the room). Montserrat Regular is the lightest bundled
+        // weight that still reads across a church hall; its strong shadow keeps it clear on a busy picture.
+        StarterPack.Covenant => new(
+            Lyric: "Montserrat-Regular", Display: "Montserrat-SemiBold", Body: "Montserrat-Regular", Kicker: "Montserrat-SemiBold",
+            Quote: "Montserrat-Regular", Title: "Montserrat-Regular",
+            Ink: "#FBF5EAFF", Soft: "#FBF5EABF", Accent: "#CDAE72FF", InkOnAccent: "#1A140CFF",
+            Plate: "#110D09E6", Plate2: "#1E1811E6", Backdrop: "#0F0C09FF",
+            Caps: false, Centered: true, LyricSize: 76, LyricLine: 1.16, LyricTracking: 0.4, KickerTracking: 10,
+            Radius: 0, Motion: Motion.Dissolve, Rise: 14, Stagger: 0.42, Shadow: "#000000C7"),
+        // Anthem: big white capitals in Montserrat Black, crisp sky-to-violet colour bars.
+        StarterPack.Anthem => new(
+            Lyric: "Montserrat-Black", Display: "Montserrat-Black", Body: "Montserrat-SemiBold", Kicker: "Montserrat-ExtraBold",
+            Quote: "Montserrat-Bold", Title: "Montserrat-Black",
+            Ink: "#FFFFFFFF", Soft: "#FFFFFFC7", Accent: AnthemAccent, InkOnAccent: "#06121CFF",
+            Plate: "#07090EF0", Plate2: "#121725F0", Backdrop: "#07080CFF",
+            Caps: true, Centered: true, LyricSize: 94, LyricLine: 1.04, LyricTracking: 1, KickerTracking: 8,
+            Radius: 0, Motion: Motion.Lift, Rise: 46, Stagger: 0.15, Shadow: "#000000C2"),
         _ => new(
             Lyric: "Poppins-Medium", Display: "Poppins-SemiBold", Body: "Poppins-Regular", Kicker: "Poppins-Medium",
             Quote: "Poppins-Italic", Title: "Poppins-SemiBold",
@@ -106,6 +153,21 @@ public static partial class StarterPacks
         private bool Broadcast => pack == StarterPack.Broadcast;
         private bool Serif => pack == StarterPack.ModernSerif;
         private bool Minimal => pack == StarterPack.MinimalSans;
+        private bool Covenant => pack == StarterPack.Covenant;
+        private bool Anthem => pack == StarterPack.Anthem;
+
+        /// <summary>The refined looks (Modern Serif, Covenant): hairline rules, square buttons, words over a soft floor.</summary>
+        private bool Elegant => Serif || Covenant;
+
+        /// <summary>The loud looks (Arena, Anthem): capitals, thick bars, heavy weights.</summary>
+        private bool Loud => Arena || Anthem;
+
+        /// <summary>A rule's thickness: a hairline for the refined looks, a solid bar for the loud ones.</summary>
+        private double RuleWeight => Elegant ? 1.5 : Anthem ? 8 : Arena ? 6 : 4;
+
+        /// <summary>Anthem's colour bar fill (sky to violet); the plain accent elsewhere.</summary>
+        private ObjectFill AccentFill(double angle = 0) => Anthem ? Gradient(angle, (AnthemAccent, 0), (AnthemAccent2, 1)) : Fill(look.Accent);
+
         private TextHorizontalAlignment Align => look.Centered ? TextHorizontalAlignment.Center : TextHorizontalAlignment.Left;
 
         // MARK: Building blocks
@@ -148,7 +210,10 @@ public static partial class StarterPacks
             TextLink = link,
             TextStyle = new TextStyle
             {
-                FontName = font, FontSize = size, ColorHex = color ?? look.Ink, Tracking = tracking, LineHeightMultiple = lineHeight,
+                // The house looks never set lines tighter than 1.04: Yoruba's tone marks and
+                // under-dots need the room between lines (HouseLookTests checks it).
+                FontName = font, FontSize = size, ColorHex = color ?? look.Ink, Tracking = tracking,
+                LineHeightMultiple = pack.IsHouseLook() ? Math.Max(lineHeight, 1.04) : lineHeight,
                 HorizontalAlignment = align, VerticalAlignment = valign, TextTransform = caps ? TextTransform.Uppercase : null,
                 // Text that pages shrinks to three quarters of its size, then turns the page instead of turning tiny.
                 // Text that can't page (the full-screen lyrics) shrinks as far as it must, as the Mac's starter themes
@@ -186,6 +251,9 @@ public static partial class StarterPacks
             {
                 Motion.Focus => [Step(id, AnimationKind.In, StepAnimation.Blur, trigger, lag, 1.1, AnimationRamp.Out, true, amount: Math.Max(distance, 16))],
                 Motion.BigRise => [Step(id, AnimationKind.In, StepAnimation.Move, trigger, lag, 0.85, AnimationRamp.Out, true, dy: distance)],
+                // Covenant: well over a second, so the words seem to appear rather than move.
+                Motion.Dissolve => [Step(id, AnimationKind.In, StepAnimation.Move, trigger, lag, 1.3, AnimationRamp.Out, true, dy: distance)],
+                Motion.Lift => [Step(id, AnimationKind.In, StepAnimation.Move, trigger, lag, 0.7, AnimationRamp.Out, true, dy: distance)],
                 _ => [Step(id, AnimationKind.In, StepAnimation.Move, trigger, lag, 0.6, AnimationRamp.Out, true, dy: distance)],
             };
         }
@@ -195,6 +263,8 @@ public static partial class StarterPacks
         {
             Motion.Focus => [Step(id, AnimationKind.Out, StepAnimation.Blur, trigger, delay, 0.6, AnimationRamp.In, true, amount: 16)],
             Motion.BigRise => [Step(id, AnimationKind.Out, StepAnimation.Move, trigger, delay, 0.45, AnimationRamp.In, true, dy: -28)],
+            Motion.Dissolve => [Step(id, AnimationKind.Out, StepAnimation.Fade, trigger, delay, 0.8, AnimationRamp.In)],
+            Motion.Lift => [Step(id, AnimationKind.Out, StepAnimation.Move, trigger, delay, 0.4, AnimationRamp.In, true, dy: -24)],
             _ => [Step(id, AnimationKind.Out, StepAnimation.Move, trigger, delay, 0.4, AnimationRamp.In, true, dy: -look.Rise / 2)],
         };
 
@@ -205,6 +275,9 @@ public static partial class StarterPacks
             StarterPack.Arena => [Step(id, AnimationKind.In, StepAnimation.Wipe, trigger, delay, 0.7, AnimationRamp.Out, edge: edge, softEdge: 120)],
             StarterPack.Broadcast => [Step(id, AnimationKind.In, StepAnimation.Wipe, trigger, delay, 0.5, AnimationRamp.Out, edge: edge, softEdge: 40)],
             StarterPack.ModernSerif => [Step(id, AnimationKind.In, StepAnimation.Fade, trigger, delay, 0.9, AnimationRamp.Out)],
+            StarterPack.Covenant => [Step(id, AnimationKind.In, StepAnimation.Fade, trigger, delay, 1.1, AnimationRamp.Out)],
+            // Anthem's bars wipe on crisply (no soft edge): a clean line, like a broadcast graphic.
+            StarterPack.Anthem => [Step(id, AnimationKind.In, StepAnimation.Wipe, trigger, delay, 0.5, AnimationRamp.Out, edge: edge, softEdge: 0)],
             _ => [Step(id, AnimationKind.In, StepAnimation.Scale, trigger, delay, 0.55, AnimationRamp.Out, true, fromScale: 0.97)],
         };
 
@@ -214,6 +287,8 @@ public static partial class StarterPacks
             StarterPack.Arena => [Step(id, AnimationKind.Out, StepAnimation.Wipe, trigger, delay, 0.5, AnimationRamp.In, edge: edge, softEdge: 120)],
             StarterPack.Broadcast => [Step(id, AnimationKind.Out, StepAnimation.Wipe, trigger, delay, 0.4, AnimationRamp.In, edge: edge, softEdge: 40)],
             StarterPack.ModernSerif => [Step(id, AnimationKind.Out, StepAnimation.Fade, trigger, delay, 0.6, AnimationRamp.In)],
+            StarterPack.Covenant => [Step(id, AnimationKind.Out, StepAnimation.Fade, trigger, delay, 0.8, AnimationRamp.In)],
+            StarterPack.Anthem => [Step(id, AnimationKind.Out, StepAnimation.Wipe, trigger, delay, 0.4, AnimationRamp.In, edge: edge, softEdge: 0)],
             _ => [Step(id, AnimationKind.Out, StepAnimation.Scale, trigger, delay, 0.4, AnimationRamp.In, true, fromScale: 0.97)],
         };
 
@@ -260,6 +335,7 @@ public static partial class StarterPacks
                 CallToActionSlide(), CountdownSlide(),
             };
             slides.AddRange(PhotoDesigns("Full Slide"));
+            if (pack.IsHouseLook()) slides.AddRange(MakeCameraDesigns());
             slides.AddRange(
             [
                 FromOverlay(PointLowerThird($"{ThemeId}.lowerDefault", simple: true), "lowerDefault", "Lower Third", "Lower Thirds"),
@@ -293,6 +369,7 @@ public static partial class StarterPacks
                 overlay.Folder = $"{pack.Title()}/{folder}";
                 return overlay;
             }
+            List<Overlay> extras = pack.IsHouseLook() ? [Group(CameraBox(), "Full Screen")] : [];
             return
             [
                 Group(NamePlate(pack.OverlayId("name"), timed: false), "Lower Thirds"),
@@ -306,6 +383,7 @@ public static partial class StarterPacks
                 Group(CallToActionSide(pack.OverlayId("cta")), "Side Thirds"),
                 Group(SearchCard(), "Full Screen"),
                 Group(CinematicBars(), "Full Screen"),
+                .. extras,
             ];
         }
 
@@ -398,7 +476,7 @@ public static partial class StarterPacks
                     var photoText = Design("photoTextSide", "Photo + Text (Side Third)",
                     [
                         Panel(b, panelIn),
-                        Block($"{b}.bar", "Bar", 1280, 0, Arena ? 12 : 4, 1080, color: look.Accent, radius: 0, steps: barIn),
+                        Block($"{b}.bar", "Bar", 1280, 0, Arena ? 12 : Anthem ? 10 : Covenant ? 2 : 4, 1080, fill: AccentFill(90), radius: 0, steps: barIn),
                         Spot($"{b}.spot", 1340, 120, 520, 440, spotPop),
                         Label($"{b}.text", "Text", caption, 1340, 600, 520, 380, 44, look.Display, valign: TextVerticalAlignment.Top,
                             caps: look.Caps, lineHeight: 1.1, shrink: true, page: true, steps: textIn),
@@ -421,6 +499,8 @@ public static partial class StarterPacks
             {
                 StarterPack.Arena => (140.0, 140.0, 1640.0, 800.0),
                 StarterPack.MinimalSans => (192.0, 190.0, 1400.0, 700.0),
+                StarterPack.Covenant => (210.0, 170.0, 1500.0, 740.0),
+                StarterPack.Anthem => (120.0, 150.0, 1680.0, 780.0),
                 _ => (180.0, 160.0, 1560.0, 760.0),
             };
             var text = Label($"{b}.text", "Lyrics", SampleLyrics, x, y, w, h, look.LyricSize, look.Lyric, align: Align,
@@ -428,6 +508,18 @@ public static partial class StarterPacks
             Kinetically(text, b);
             var objects = new List<SlideObject> { text };
             var order = Ids(textIn, textOut);
+            if (Covenant)
+            {
+                // A gentle shade behind the words, darkest in the middle and clear at the top and
+                // bottom, so a lyric reads over a busy picture. It stops short of the canvas's top
+                // and bottom edges on purpose: a key feed takes a full-canvas shape for a background.
+                var shadeIn = FadeIn($"{b}.shade.in", AnimationTrigger.WithPrevious, 0, 1.2);
+                var shadeOut = FadeOut($"{b}.shade.out", AnimationTrigger.WithPrevious, null, 0.8);
+                objects.Insert(0, Block($"{b}.shade", "Shade", 0, 110, 1920, 860,
+                    fill: Gradient(90, (WithAlpha(look.Plate, 0), 0), (WithAlpha(look.Plate, 0.5), 0.3), (WithAlpha(look.Plate, 0.5), 0.7), (WithAlpha(look.Plate, 0), 1)),
+                    radius: 0, steps: [.. shadeIn, .. shadeOut]));
+                order = Ids(shadeIn, textIn, textOut, shadeOut);
+            }
             if (Broadcast)
             {
                 // The broadcast look's small brand mark under the words.
@@ -448,17 +540,17 @@ public static partial class StarterPacks
             var ruleOut = RuleOut($"{b}.rule.out");
             var textIn = TextIn($"{b}.text.in", AnimationTrigger.AfterPrevious, -0.3);
             var textOut = TextOut($"{b}.text.out");
-            var size = Arena ? 70 : Serif ? 74 : Broadcast ? 64 : 60;
+            var size = Arena ? 70 : Serif ? 74 : Broadcast ? 64 : Anthem ? 72 : Covenant ? 66 : 60;
             var points = Label($"{b}.text", "Points", "First point\nSecond point\nThird point", 192, 300, 1536, 600, size,
-                Arena ? "Montserrat-ExtraBold" : look.Lyric, caps: Arena, tracking: Arena ? 1 : 0,
-                lineHeight: Arena ? 1.3 : 1.4, valign: TextVerticalAlignment.Top, shadow: TextShadow(18, 3), steps: [.. textIn, .. textOut]);
+                Loud ? "Montserrat-ExtraBold" : Covenant ? "Montserrat-SemiBold" : look.Lyric, caps: Loud, tracking: Loud ? 1 : 0,
+                lineHeight: Loud ? 1.3 : 1.4, valign: TextVerticalAlignment.Top, shadow: TextShadow(18, 3), steps: [.. textIn, .. textOut]);
             Kinetically(points, b);
             return FullSlide("points", "Points",
             [
                 points,
-                Label($"{b}.kicker", "Kicker", "Today's message", 192, 180, 1536, 60, Arena ? 30 : 28, look.Kicker, look.Accent,
+                Label($"{b}.kicker", "Kicker", "Today's message", 192, 180, 1536, 60, Loud ? 30 : 28, look.Kicker, look.Accent,
                     tracking: look.KickerTracking, caps: true, steps: [.. kickIn, .. kickOut]),
-                Block($"{b}.rule", "Rule", 192, 250, 120, Arena ? 6 : 3, color: look.Accent, radius: 0, steps: [.. ruleIn, .. ruleOut]),
+                Block($"{b}.rule", "Rule", 192, 250, 120, Arena ? 6 : Anthem ? 8 : Covenant ? 1.5 : 3, fill: AccentFill(), radius: 0, steps: [.. ruleIn, .. ruleOut]),
             ], Ids(kickIn, ruleIn, textIn, textOut, kickOut, ruleOut));
         }
 
@@ -478,16 +570,19 @@ public static partial class StarterPacks
                 StarterPack.Arena => ("BebasNeue-Regular", 250.0, 6.0),
                 StarterPack.Broadcast => ("Poppins-Bold", 132.0, 0.0),
                 StarterPack.ModernSerif => ("DMSerifDisplay-Regular", 150.0, 0.0),
+                // Covenant's titles are engraved capitals: a light weight, spaced wide.
+                StarterPack.Covenant => ("Montserrat-Regular", 112.0, 18.0),
+                StarterPack.Anthem => ("Montserrat-Black", 160.0, 2.0),
                 _ => ("Poppins-SemiBold", 124.0, -1.0),
             };
             var title = Label($"{b}.text", "Section Title", "Section Title", center ? 160 : 192, 370, center ? 1600 : 1536, 300, titleSize, titleFont,
-                align: align, tracking: titleTracking, caps: Arena, lineHeight: 0.95, shadow: TextShadow(30, 5), steps: [.. titleIn, .. titleOut]);
+                align: align, tracking: titleTracking, caps: Arena || pack.IsHouseLook(), lineHeight: pack.IsHouseLook() ? 1.05 : 0.95, shadow: TextShadow(30, 5), steps: [.. titleIn, .. titleOut]);
             var kicker = Serif
                 ? Label($"{b}.kicker", "Kicker", "Part one", 160, 300, 1600, 70, 46, "DMSerifDisplay-Italic", look.Accent, align, steps: [.. kickIn, .. kickOut])
                 : Label($"{b}.kicker", "Kicker", "Part one", center ? 160 : 192, 320, center ? 1600 : 1536, 50, 28, look.Kicker, look.Accent, align,
                     tracking: look.KickerTracking, caps: true, steps: [.. kickIn, .. kickOut]);
             var rule = center
-                ? Block($"{b}.rule", "Rule", Serif ? 900 : 880, 700, Serif ? 120 : 160, Serif ? 1.5 : Arena ? 6 : 4, color: look.Accent, radius: 0, steps: [.. ruleIn, .. ruleOut])
+                ? Block($"{b}.rule", "Rule", Elegant ? 900 : 880, 700, Elegant ? 120 : 160, RuleWeight, fill: AccentFill(), radius: 0, steps: [.. ruleIn, .. ruleOut])
                 : Block($"{b}.rule", "Rule", 192, 690, 96, 4, color: look.Accent, radius: 2, steps: [.. ruleIn, .. ruleOut]);
             return FullSlide("section", "Section Title", [title, kicker, rule], Ids(kickIn, titleIn, ruleIn, titleOut, kickOut, ruleOut));
         }
@@ -523,13 +618,15 @@ public static partial class StarterPacks
             {
                 StarterPack.Arena => ("Montserrat-SemiBold", 60.0, 1.2),
                 StarterPack.ModernSerif => ("DMSerifDisplay-Italic", 68.0, 1.14),
+                StarterPack.Covenant => ("Montserrat-Regular", 60.0, 1.28),
+                StarterPack.Anthem => ("Montserrat-Bold", 62.0, 1.18),
                 _ => ("Poppins-Regular", 56.0, 1.32),
             };
             var center = look.Centered;
             objects.Add(Label($"{b}.verse", "Verse", verse, center ? 220 : 192, 220, center ? 1480 : 1400, 500, size, font, align: Align,
                 lineHeight: line, valign: TextVerticalAlignment.Bottom, shadow: TextShadow(20, 3), steps: [.. verseIn, .. verseOut]));
-            objects.Add(Block($"{b}.rule", "Rule", center ? 920 : 192, 768, center ? 80 : 64, Serif ? 1.5 : 4, color: look.Accent, radius: 0, steps: [.. ruleIn, .. ruleOut]));
-            objects.Add(Label($"{b}.ref", "Reference", "John 3:16 (ESV)", center ? 220 : 192, 790, center ? 1480 : 1400, 50, Serif ? 26 : 30, look.Kicker, look.Accent,
+            objects.Add(Block($"{b}.rule", "Rule", center ? 920 : 192, 768, center ? 80 : 64, Elegant ? 1.5 : Anthem ? 6 : 4, fill: AccentFill(), radius: 0, steps: [.. ruleIn, .. ruleOut]));
+            objects.Add(Label($"{b}.ref", "Reference", "John 3:16 (ESV)", center ? 220 : 192, 790, center ? 1480 : 1400, 50, Elegant ? 26 : 30, look.Kicker, look.Accent,
                 align: Align, tracking: look.KickerTracking - 2, caps: true, steps: [.. refIn, .. refOut]));
             order = Ids(verseIn, ruleIn, refIn, verseOut, refOut, ruleOut);
             return FullSlide("verse", "Verse + Reference", objects, order);
@@ -550,17 +647,19 @@ public static partial class StarterPacks
                 StarterPack.Arena => ("Montserrat-Black", 96.0, 1.02),
                 StarterPack.Broadcast => ("Poppins-Bold", 84.0, 1.1),
                 StarterPack.ModernSerif => ("DMSerifDisplay-Regular", 96.0, 1.06),
+                StarterPack.Covenant => ("Montserrat-SemiBold", 84.0, 1.16),
+                StarterPack.Anthem => ("Montserrat-Black", 100.0, 1.06),
                 _ => ("Poppins-SemiBold", 80.0, 1.15),
             };
             var text = Label($"{b}.text", "Point", "Faith is not the absence of fear — it is trust that outlasts it.",
-                center ? 200 : 192, 330, center ? 1520 : 1450, 470, size, font, align: Align, caps: Arena, tracking: Arena ? 1 : 0,
+                center ? 200 : 192, 330, center ? 1520 : 1450, 470, size, font, align: Align, caps: Loud, tracking: Loud ? 1 : 0,
                 lineHeight: line, valign: TextVerticalAlignment.Top, shadow: TextShadow(), steps: [.. textIn, .. textOut]);
             return FullSlide("point", "Point",
             [
                 text,
                 Label($"{b}.kicker", "Kicker", "Point 1", center ? 200 : 192, 240, center ? 1520 : 1450, 50, 28, look.Kicker, look.Accent,
                     align: Align, tracking: look.KickerTracking, caps: true, steps: [.. kickIn, .. kickOut]),
-                Block($"{b}.rule", "Rule", center ? 900 : 192, 300, center ? 120 : 96, Serif ? 1.5 : 4, color: look.Accent, radius: 0, steps: [.. ruleIn, .. ruleOut]),
+                Block($"{b}.rule", "Rule", center ? 900 : 192, 300, center ? 120 : 96, Elegant ? 1.5 : Anthem ? 8 : 4, fill: AccentFill(), radius: 0, steps: [.. ruleIn, .. ruleOut]),
             ], Ids(kickIn, textIn, ruleIn, textOut, kickOut, ruleOut));
         }
 
@@ -576,23 +675,26 @@ public static partial class StarterPacks
             var sourceIn = TextIn($"{b}.source.in", AnimationTrigger.WithPrevious, 0.15, rise: 12);
             var sourceOut = FadeOut($"{b}.source.out");
             var center = look.Centered;
-            var markFont = Serif ? "DMSerifDisplay-Regular" : Arena ? "Montserrat-Black" : "Poppins-Bold";
+            // The mark is a fixed glyph (no one types into it), so Covenant can have DM Serif's lovely curl.
+            var markFont = Elegant ? "DMSerifDisplay-Regular" : Loud ? "Montserrat-Black" : "Poppins-Bold";
             var (font, size) = pack switch
             {
                 StarterPack.Arena => ("Montserrat-Bold", 62.0),
                 StarterPack.ModernSerif => ("DMSerifDisplay-Italic", 68.0),
                 StarterPack.Broadcast => ("Poppins-Medium", 58.0),
+                StarterPack.Covenant => ("Montserrat-Regular", 60.0),
+                StarterPack.Anthem => ("Montserrat-Bold", 62.0),
                 _ => ("Poppins-Regular", 56.0),
             };
             var body = Label($"{b}.body", "Quote", "The quote goes here — long enough to wrap onto a second line, and it should still breathe.",
-                center ? 260 : 192, 360, center ? 1400 : 1400, 340, size, font, align: Align, caps: false, lineHeight: 1.18,
+                center ? 260 : 192, 360, center ? 1400 : 1400, 340, size, font, align: Align, caps: false, lineHeight: Covenant ? 1.26 : 1.18,
                 valign: TextVerticalAlignment.Top, shadow: TextShadow(20, 3), steps: [.. bodyIn, .. bodyOut]);
             return FullSlide("quote", "Quote",
             [
                 body,
-                Label($"{b}.mark", "Quote Mark", "“", center ? 860 : 180, 120, 200, 260, Serif ? 300 : 260, markFont, look.Accent,
+                Label($"{b}.mark", "Quote Mark", "“", center ? 860 : 180, 120, 200, 260, Elegant ? 300 : 260, markFont, look.Accent,
                     align: center ? TextHorizontalAlignment.Center : TextHorizontalAlignment.Left, steps: [.. markIn, .. markOut]),
-                Block($"{b}.rule", "Rule", center ? 920 : 192, 742, center ? 80 : 64, Serif ? 1.5 : 4, color: look.Accent, radius: 0, steps: [.. ruleIn, .. ruleOut]),
+                Block($"{b}.rule", "Rule", center ? 920 : 192, 742, center ? 80 : 64, Elegant ? 1.5 : Anthem ? 6 : 4, fill: AccentFill(), radius: 0, steps: [.. ruleIn, .. ruleOut]),
                 Label($"{b}.source", "Source", "Attribution", center ? 260 : 192, 764, 1400, 50, 26, look.Kicker, look.Accent, align: Align,
                     tracking: look.KickerTracking - 2, caps: true, steps: [.. sourceIn, .. sourceOut]),
             ], Ids(markIn, bodyIn, ruleIn, sourceIn, bodyOut, sourceOut, ruleOut, markOut));
@@ -619,13 +721,13 @@ public static partial class StarterPacks
             return FullSlide("ctaFull", "Call to Action",
             [
                 Block($"{b}.card", "Card", cx, cy, cw, ch, fill: Gradient(135, (look.Plate2, 0), (look.Plate, 1)), radius: Minimal ? 28 : look.Radius,
-                    stroke: Serif ? new ObjectStroke { ColorHex = WithAlpha(look.Accent, 0.6), Width = 1.5 } : null,
+                    stroke: Elegant ? new ObjectStroke { ColorHex = WithAlpha(look.Accent, 0.6), Width = 1.5 } : null,
                     shadow: new ObjectShadow { ColorHex = "#00000080", BlurRadius = 40, OffsetX = 0, OffsetY = 16 }, steps: [.. cardIn, .. cardOut]),
-                Label($"{b}.head", "Heading", "Next Steps", cx + 80, cy + 80, cw - 160, 120, Arena ? 96 : 84, Arena ? "Montserrat-Black" : look.Display,
-                    align: align, caps: Arena, steps: [.. headIn, .. headOut]),
+                Label($"{b}.head", "Heading", "Next Steps", cx + 80, cy + 80, cw - 160, 120, Loud ? 96 : 84, Loud ? "Montserrat-Black" : look.Display,
+                    align: align, caps: Loud, steps: [.. headIn, .. headOut]),
                 Label($"{b}.body", "Body", "Text NEXT to 555-0100 or stop by the Welcome Desk after the service.", cx + 80, cy + 220, cw - 160, 150,
                     40, look.Body, look.Soft, align, lineHeight: 1.25, valign: TextVerticalAlignment.Top, steps: [.. bodyIn, .. bodyOut]),
-                Block($"{b}.pill", "Button", pillX, cy + ch - 150, pillW, 76, color: look.Accent, radius: Arena || Serif ? 0 : 38, steps: [.. pillIn, .. pillOut]),
+                Block($"{b}.pill", "Button", pillX, cy + ch - 150, pillW, 76, fill: AccentFill(), radius: Loud || Elegant ? 0 : 38, steps: [.. pillIn, .. pillOut]),
                 Label($"{b}.pilltext", "Button Label", "Text NEXT", pillX, cy + ch - 150, pillW, 76, 28, look.Kicker, look.InkOnAccent,
                     TextHorizontalAlignment.Center, tracking: 3, caps: true, steps: [.. pillTextIn, .. pillTextOut]),
             ], Ids(cardIn, headIn, bodyIn, pillIn, pillTextIn, headOut, bodyOut, pillTextOut, pillOut, cardOut));
@@ -651,21 +753,21 @@ public static partial class StarterPacks
             var ruleOut = RuleOut($"{b}.rule.out");
             var messageIn = TextIn($"{b}.message.in", AnimationTrigger.WithPrevious, 0.1, rise: 14);
             var messageOut = FadeOut($"{b}.message.out");
-            var digits = Label($"{b}.digits", "Countdown", "5:00", 160, 330, 1600, 430, Serif ? 400 : Arena ? 440 : 400, CountdownDigits,
-                align: TextHorizontalAlignment.Center, tracking: Arena ? 8 : 4, lineHeight: 0.9, shadow: TextShadow(40, 8),
+            var digits = Label($"{b}.digits", "Countdown", "5:00", 160, 330, 1600, 430, Serif ? 400 : Loud ? 440 : 400, CountdownDigits,
+                align: TextHorizontalAlignment.Center, tracking: Loud ? 8 : 4, lineHeight: 0.9, shadow: TextShadow(40, 8),
                 link: new TextLink { Source = TextSourceKind.Timer, TimerPattern = "MM:ss", UsesWarningColor = false },
                 steps: [.. digitsIn, .. digitsOut]);
             // The small words sit on a busy background, so they get a soft shadow too.
             var kicker = Serif
                 ? Label($"{b}.kicker", "Kicker", "Service starts in", 160, 238, 1600, 90, 58, "DMSerifDisplay-Italic", look.Accent,
                     TextHorizontalAlignment.Center, shadow: TextShadow(16, 2), steps: [.. kickIn, .. kickOut])
-                : Label($"{b}.kicker", "Kicker", "Service starts in", 160, 252, 1600, 60, Arena ? 34 : 30, look.Kicker, look.Accent,
-                    TextHorizontalAlignment.Center, tracking: Arena ? 16 : look.KickerTracking + 4, caps: true, shadow: TextShadow(16, 2), steps: [.. kickIn, .. kickOut]);
+                : Label($"{b}.kicker", "Kicker", "Service starts in", 160, 252, 1600, 60, Loud ? 34 : 30, look.Kicker, look.Accent,
+                    TextHorizontalAlignment.Center, tracking: Loud ? 16 : look.KickerTracking + 4, caps: true, shadow: TextShadow(16, 2), steps: [.. kickIn, .. kickOut]);
             return FullSlide("countdown", "Countdown",
             [
                 kicker,
                 digits,
-                Block($"{b}.rule", "Rule", 900, 780, 120, Serif ? 1.5 : 4, color: look.Accent, radius: 0, steps: [.. ruleIn, .. ruleOut]),
+                Block($"{b}.rule", "Rule", 900, 780, 120, Elegant ? 1.5 : Anthem ? 6 : 4, fill: AccentFill(), radius: 0, steps: [.. ruleIn, .. ruleOut]),
                 Label($"{b}.message", "Message", "Grab a coffee and find a seat. We're so glad you're here.", 260, 810, 1400, 60, 32, look.Body, look.Soft,
                     TextHorizontalAlignment.Center, tracking: 0.5, shadow: TextShadow(16, 2), steps: [.. messageIn, .. messageOut]),
             ], Ids(kickIn, digitsIn, ruleIn, messageIn, digitsOut, kickOut, messageOut, ruleOut));
@@ -698,6 +800,30 @@ public static partial class StarterPacks
                     objects.Insert(0, Block($"{b}.band", "Plate", 150, 812, 1620, 192, fill: Gradient(0, (look.Plate, 0), (look.Plate2, 1)),
                         shadow: new ObjectShadow { ColorHex = "#00000066", BlurRadius = 24, OffsetX = 0, OffsetY = 8 }, steps: [.. bandIn, .. bandOut]));
                     objects.Insert(1, Block($"{b}.bar", "Accent Bar", 150, 812, 10, 192, color: look.Accent, radius: 0, steps: [.. barIn, .. barOut]));
+                    order = Ids(bandIn, barIn, textIn, textOut, bandOut, barOut);
+                    break;
+                }
+                case StarterPack.Covenant:
+                {
+                    // Words straight on the picture over a deep, soft floor; a gold hairline above them.
+                    var ruleIn = RuleIn($"{b}.rule.in", AnimationTrigger.WithPrevious, 0.35, AnimationEdge.Right, 1.0);
+                    var ruleOut = RuleOut($"{b}.rule.out");
+                    objects.Add(Label($"{b}.text", "Lyrics", SampleLyrics, 240, 828, 1440, 176, 50, "Montserrat-Regular", align: TextHorizontalAlignment.Center,
+                        tracking: 0.3, lineHeight: 1.12, shrink: true, page: true, shadow: TextShadow(22, 2), steps: [.. textIn, .. textOut]));
+                    objects.Insert(0, Block($"{b}.band", "Band", 0, 560, 1920, 520, fill: Floor(), radius: 0, steps: [.. bandIn, .. bandOut]));
+                    objects.Insert(1, Block($"{b}.rule", "Hairline", 900, 806, 120, 1.5, color: look.Accent, radius: 0, steps: [.. ruleIn, .. ruleOut]));
+                    order = Ids(bandIn, ruleIn, textIn, textOut, bandOut, ruleOut);
+                    break;
+                }
+                case StarterPack.Anthem:
+                {
+                    // Big capitals over a floor, under a short sky-to-violet bar.
+                    var barIn = RuleIn($"{b}.bar.in", AnimationTrigger.WithPrevious, 0.15, AnimationEdge.Left, 0.45);
+                    var barOut = RuleOut($"{b}.bar.out");
+                    objects.Add(Label($"{b}.text", "Lyrics", SampleLyrics, 160, 826, 1600, 180, 52, "Montserrat-ExtraBold", align: TextHorizontalAlignment.Center,
+                        tracking: 1, caps: true, lineHeight: 1.06, shrink: true, page: true, shadow: TextShadow(22, 3), steps: [.. textIn, .. textOut]));
+                    objects.Insert(0, Block($"{b}.band", "Band", 0, 540, 1920, 540, fill: Floor(), radius: 0, steps: [.. bandIn, .. bandOut]));
+                    objects.Insert(1, Block($"{b}.bar", "Accent Bar", 880, 800, 160, 8, fill: AccentFill(), radius: 0, steps: [.. barIn, .. barOut]));
                     order = Ids(bandIn, barIn, textIn, textOut, bandOut, barOut);
                     break;
                 }
@@ -769,9 +895,29 @@ public static partial class StarterPacks
                     order = Ids(plateIn, dotIn, nameIn, titleIn, nameOut, titleOut, dotOut, plateOut);
                     break;
                 }
+                case StarterPack.Anthem:
+                {
+                    // A dark name plate over a sky-to-violet title bar, both wiping on crisply.
+                    var plateIn = PlateIn($"{b}.plate.in");
+                    var plateOut = PlateOut($"{b}.plate.out", delay: -0.15);
+                    var barIn = PlateIn($"{b}.bar.in", AnimationTrigger.WithPrevious, 0.12);
+                    var barOut = PlateOut($"{b}.bar.out", AnimationTrigger.WithPrevious, 0.05);
+                    objects =
+                    [
+                        Block($"{b}.plate", "Plate", 150, 822, 880, 104, fill: Gradient(0, (look.Plate, 0), (look.Plate2, 1)), radius: 0,
+                            shadow: new ObjectShadow { ColorHex = "#00000066", BlurRadius = 28, OffsetX = 0, OffsetY = 10 }, steps: [.. plateIn, .. plateOut]),
+                        Block($"{b}.bar", "Title Bar", 150, 926, 560, 50, fill: AccentFill(), radius: 0, steps: [.. barIn, .. barOut]),
+                        Label($"{b}.name", "Name", "Full Name", 186, 822, 820, 104, 54, "Montserrat-Black", caps: true, tracking: 1, shrink: true, page: true,
+                            steps: [.. nameIn, .. nameOut]),
+                        Label($"{b}.title", "Title", "Title or role", 186, 926, 500, 50, 22, "Montserrat-ExtraBold", look.InkOnAccent, tracking: 4, caps: true,
+                            steps: [.. titleIn, .. titleOut]),
+                    ];
+                    order = Ids(plateIn, barIn, nameIn, titleIn, nameOut, titleOut, barOut, plateOut);
+                    break;
+                }
                 default:
                 {
-                    // Arena and Modern Serif: words straight on the picture, over a soft floor, with an accent line.
+                    // Arena, Modern Serif and Covenant: words straight on the picture, over a soft floor, with an accent line.
                     var floorIn = FadeIn($"{b}.floor.in", duration: 0.7);
                     var floorOut = FadeOut($"{b}.floor.out", AnimationTrigger.AfterPrevious, -0.2, 0.6);
                     var ruleIn = RuleIn($"{b}.rule.in", AnimationTrigger.WithPrevious, 0.1, duration: 0.6);
@@ -780,7 +926,7 @@ public static partial class StarterPacks
                     [
                         Block($"{b}.floor", "Floor", 0, 640, 1920, 440, fill: Floor(), radius: 0, steps: [.. floorIn, .. floorOut]),
                         Block($"{b}.rule", "Accent", 192, Arena ? 832 : 968, Arena ? 72 : 240, Arena ? 6 : 1.5, color: look.Accent, radius: 0, steps: [.. ruleIn, .. ruleOut]),
-                        Label($"{b}.name", "Name", "Full Name", 192, 846, 1200, 86, Arena ? 68 : 70, Arena ? "Montserrat-Black" : "DMSerifDisplay-Regular",
+                        Label($"{b}.name", "Name", "Full Name", 192, 846, 1200, 86, Arena ? 68 : Covenant ? 62 : 70, Arena ? "Montserrat-Black" : Covenant ? "Montserrat-SemiBold" : "DMSerifDisplay-Regular",
                             caps: Arena, tracking: Arena ? 1 : 0, shrink: true, page: true, shadow: TextShadow(20, 3), steps: [.. nameIn, .. nameOut]),
                         Label($"{b}.title", "Title", "Title or role", 192, Arena ? 926 : 918, 1200, 44, Arena ? 26 : 24, look.Kicker, look.Accent,
                             tracking: look.KickerTracking - 2, caps: true, shadow: TextShadow(14, 2), steps: [.. titleIn, .. titleOut]),
@@ -844,11 +990,12 @@ public static partial class StarterPacks
                     objects =
                     [
                         Block($"{b}.band", "Band", 0, 560, 1920, 520, fill: Floor(), radius: 0, steps: [.. bandIn, .. bandOut]),
-                        Label($"{b}.verse", "Verse", verse, 260, 790, 1400, 132, Serif ? 44 : 40, Serif ? "DMSerifDisplay-Italic" : "Montserrat-SemiBold",
-                            align: TextHorizontalAlignment.Center, lineHeight: 1.14, valign: TextVerticalAlignment.Bottom,
+                        Label($"{b}.verse", "Verse", verse, 260, 790, 1400, 132, Serif ? 44 : Covenant ? 42 : 40,
+                            Serif ? "DMSerifDisplay-Italic" : Covenant ? "Montserrat-Regular" : Anthem ? "Montserrat-Bold" : "Montserrat-SemiBold",
+                            align: TextHorizontalAlignment.Center, lineHeight: Covenant ? 1.22 : 1.14, valign: TextVerticalAlignment.Bottom,
                             shrink: true, page: true, shadow: TextShadow(20, 2), steps: [.. verseIn, .. verseOut]),
-                        Block($"{b}.rule", "Hairline", 920, 938, 80, Serif ? 1.5 : 4, color: look.Accent, radius: 0, steps: [.. ruleIn, .. ruleOut]),
-                        Label($"{b}.ref", "Reference", "John 3:16 (ESV)", 260, 952, 1400, 40, Serif ? 22 : 24, look.Kicker, look.Accent,
+                        Block($"{b}.rule", "Hairline", 920, 938, 80, Elegant ? 1.5 : Anthem ? 6 : 4, fill: AccentFill(), radius: 0, steps: [.. ruleIn, .. ruleOut]),
+                        Label($"{b}.ref", "Reference", "John 3:16 (ESV)", 260, 952, 1400, 40, Elegant ? 22 : 24, look.Kicker, look.Accent,
                             TextHorizontalAlignment.Center, tracking: look.KickerTracking - 2, caps: true, shadow: TextShadow(12, 2), steps: [.. refIn, .. refOut]),
                     ];
                     order = Ids(bandIn, verseIn, ruleIn, refIn, verseOut, refOut, ruleOut, bandOut);
@@ -876,12 +1023,14 @@ public static partial class StarterPacks
                 StarterPack.Arena => ("Montserrat-ExtraBold", 50.0),
                 StarterPack.Broadcast => ("Poppins-SemiBold", 44.0),
                 StarterPack.ModernSerif => ("DMSerifDisplay-Regular", 52.0),
+                StarterPack.Covenant => ("Montserrat-SemiBold", 48.0),
+                StarterPack.Anthem => ("Montserrat-ExtraBold", 50.0),
                 _ => ("Poppins-Medium", 42.0),
             };
             var x = Broadcast ? 206.0 : Minimal ? 236 : 192;
             var w = Broadcast ? 1520.0 : Minimal ? 1448 : 1536;
             var text = Label($"{b}.text", "Point", "Faith is not the absence of fear — it is trust that outlasts it.", x, textY, w, simple ? 140 : 108,
-                size, font, caps: Arena, tracking: Arena ? 1 : 0, lineHeight: 1.08, shrink: true, page: true,
+                size, font, caps: Loud, tracking: Loud ? 1 : 0, lineHeight: Covenant ? 1.16 : 1.08, shrink: true, page: true,
                 shadow: Broadcast || Minimal ? null : TextShadow(20, 2), steps: [.. textIn, .. textOut]);
             objects.Add(Broadcast
                 ? Block($"{b}.band", "Plate", 150, 812, 1620, 192, fill: Gradient(0, (look.Plate, 0), (look.Plate2, 1)), steps: [.. bandIn, .. bandOut])
@@ -898,7 +1047,7 @@ public static partial class StarterPacks
             {
                 var tagX = Broadcast ? 206.0 : Minimal ? 236 : 192;
                 objects.Add(text);
-                objects.Add(Block($"{b}.tag", "Tag", tagX, 832, 168, 40, color: look.Accent, radius: Minimal ? 20 : Broadcast ? 4 : 0, steps: [.. tagIn, .. tagOut]));
+                objects.Add(Block($"{b}.tag", "Tag", tagX, 832, 168, 40, fill: AccentFill(), radius: Minimal ? 20 : Broadcast ? 4 : 0, steps: [.. tagIn, .. tagOut]));
                 objects.Add(Label($"{b}.kicker", "Kicker", "Point 1", tagX, 832, 168, 40, 20, look.Kicker, look.InkOnAccent, TextHorizontalAlignment.Center,
                     tracking: 3, caps: true, steps: [.. kickIn, .. kickOut]));
                 order = Ids(bandIn, tagIn, kickIn, textIn, textOut, kickOut, tagOut, bandOut);
@@ -925,13 +1074,13 @@ public static partial class StarterPacks
                 Objects =
                 [
                     Block($"{b}.card", "Card", cx, cy, cw, ch, fill: Gradient(0, (look.Plate, 0), (look.Plate2, 1)), radius: Minimal ? 18 : look.Radius,
-                        stroke: Serif ? new ObjectStroke { ColorHex = WithAlpha(look.Accent, 0.6), Width = 1.5 } : Minimal ? new ObjectStroke { ColorHex = "#FFFFFF1F", Width = 1 } : null,
+                        stroke: Elegant ? new ObjectStroke { ColorHex = WithAlpha(look.Accent, 0.6), Width = 1.5 } : Minimal ? new ObjectStroke { ColorHex = "#FFFFFF1F", Width = 1 } : null,
                         steps: [.. cardIn, .. cardOut]),
-                    Label($"{b}.head", "Heading", "Next Steps", cx + 48, cy + 26, cw - 460, 70, Arena ? 50 : 46, Arena ? "Montserrat-Black" : look.Display,
-                        caps: Arena, shrink: true, page: true, steps: [.. headIn, .. headOut]),
+                    Label($"{b}.head", "Heading", "Next Steps", cx + 48, cy + 26, cw - 460, 70, Loud ? 50 : 46, Loud ? "Montserrat-Black" : look.Display,
+                        caps: Loud, shrink: true, page: true, steps: [.. headIn, .. headOut]),
                     Label($"{b}.body", "Body", "Text NEXT to 555-0100 or stop by the Welcome Desk after the service.", cx + 48, cy + 98, cw - 460, 56, 26,
                         look.Body, look.Soft, shrink: true, page: true, steps: [.. bodyIn, .. bodyOut]),
-                    Block($"{b}.pill", "Button", cx + cw - 360, cy + (ch - 72) / 2, 312, 72, color: look.Accent, radius: Arena || Serif ? 0 : 36, steps: [.. pillIn, .. pillOut]),
+                    Block($"{b}.pill", "Button", cx + cw - 360, cy + (ch - 72) / 2, 312, 72, fill: AccentFill(), radius: Loud || Elegant ? 0 : 36, steps: [.. pillIn, .. pillOut]),
                     Label($"{b}.pilltext", "Button Label", "Text NEXT", cx + cw - 360, cy + (ch - 72) / 2, 312, 72, 26, look.Kicker, look.InkOnAccent,
                         TextHorizontalAlignment.Center, tracking: 3, caps: true, steps: [.. pillTextIn, .. pillTextOut]),
                 ],
@@ -961,7 +1110,7 @@ public static partial class StarterPacks
                 [
                     Block($"{b}.plate", "Plate", 0, 992, 1920, 76, fill: Gradient(0, (look.Plate, 0), (look.Plate2, 1)), radius: 0, steps: [.. plateIn, .. plateOut]),
                     line,
-                    Block($"{b}.tag", "Tag", 0, 992, 300, 76, color: look.Accent, radius: 0, steps: [.. tagIn, .. tagOut]),
+                    Block($"{b}.tag", "Tag", 0, 992, 300, 76, fill: AccentFill(), radius: 0, steps: [.. tagIn, .. tagOut]),
                     Label($"{b}.tagtext", "Tag Text", "Announcements", 0, 992, 300, 76, 22, look.Kicker, look.InkOnAccent, TextHorizontalAlignment.Center,
                         tracking: 3, caps: true, steps: [.. tagTextIn, .. tagTextOut]),
                 ],
@@ -972,7 +1121,7 @@ public static partial class StarterPacks
         // MARK: Side thirds
 
         private SlideObject Panel(string b, List<AnimationStep> steps) =>
-            Block($"{b}.panel", "Panel", 1280, 0, 640, 1080, fill: Serif || Arena
+            Block($"{b}.panel", "Panel", 1280, 0, 640, 1080, fill: Elegant || Loud
                 ? Gradient(0, (WithAlpha(look.Plate, 0), 0), (WithAlpha(look.Plate, 0.85), 0.35), (look.Plate, 1))
                 : Gradient(90, (look.Plate2, 0), (look.Plate, 1)), radius: 0, steps: steps);
 
@@ -1000,9 +1149,9 @@ public static partial class StarterPacks
                 Objects =
                 [
                     Panel(b, [.. panelIn, .. panelOut]),
-                    Block($"{b}.rule", "Rule", 1360, 240, 64, Serif ? 1.5 : 4, color: look.Accent, radius: 0, steps: [.. ruleIn, .. ruleOut]),
-                    Label($"{b}.text", "Lyrics", SampleLyrics, 1360, 270, 480, 600, Arena ? 46 : 44, Arena ? "Montserrat-ExtraBold" : look.Lyric,
-                        caps: Arena, lineHeight: 1.2, valign: TextVerticalAlignment.Top, shrink: true, page: true, steps: [.. textIn, .. textOut]),
+                    Block($"{b}.rule", "Rule", 1360, 240, 64, Elegant ? 1.5 : Anthem ? 6 : 4, fill: AccentFill(), radius: 0, steps: [.. ruleIn, .. ruleOut]),
+                    Label($"{b}.text", "Lyrics", SampleLyrics, 1360, 270, 480, 600, Loud ? 46 : 44, Loud ? "Montserrat-ExtraBold" : look.Lyric,
+                        caps: Loud, lineHeight: Covenant ? 1.26 : 1.2, valign: TextVerticalAlignment.Top, shrink: true, page: true, steps: [.. textIn, .. textOut]),
                 ],
                 AnimationOrder = Ids(panelIn, ruleIn, textIn, textOut, ruleOut, panelOut),
             };
@@ -1016,7 +1165,7 @@ public static partial class StarterPacks
             var textIn = TextIn($"{b}.text.in", AnimationTrigger.WithPrevious, 0.12);
             var textOut = TextOut($"{b}.text.out");
             var text = Label($"{b}.text", "Point", "Faith is not the absence of fear — it is trust that outlasts it.", 1360, 360, 480, 480,
-                Arena ? 50 : 48, Arena ? "Montserrat-ExtraBold" : look.Display, caps: Arena, lineHeight: 1.12, valign: TextVerticalAlignment.Top,
+                Loud ? 50 : 48, Loud ? "Montserrat-ExtraBold" : look.Display, caps: Loud, lineHeight: Covenant ? 1.2 : 1.12, valign: TextVerticalAlignment.Top,
                 shrink: true, page: true, steps: [.. textIn, .. textOut]);
             if (simple)
             {
@@ -1054,9 +1203,9 @@ public static partial class StarterPacks
                 [
                     Panel(b, [.. panelIn, .. panelOut]),
                     Label($"{b}.verse", "Verse", "For God so loved the world, that he gave his only Son, that whoever believes in him should not perish but have eternal life.",
-                        1360, 250, 480, 500, Serif ? 44 : 38, Serif ? "DMSerifDisplay-Italic" : look.Body, lineHeight: 1.2, valign: TextVerticalAlignment.Top,
+                        1360, 250, 480, 500, Serif ? 44 : 38, Serif ? "DMSerifDisplay-Italic" : look.Body, lineHeight: Covenant ? 1.28 : 1.2, valign: TextVerticalAlignment.Top,
                         shrink: true, page: true, steps: [.. verseIn, .. verseOut]),
-                    Block($"{b}.rule", "Rule", 1360, 776, 64, Serif ? 1.5 : 4, color: look.Accent, radius: 0, steps: [.. ruleIn, .. ruleOut]),
+                    Block($"{b}.rule", "Rule", 1360, 776, 64, Elegant ? 1.5 : Anthem ? 6 : 4, fill: AccentFill(), radius: 0, steps: [.. ruleIn, .. ruleOut]),
                     Label($"{b}.ref", "Reference", "John 3:16 (ESV)", 1360, 796, 480, 44, 22, look.Kicker, look.Accent, tracking: look.KickerTracking - 4,
                         caps: true, steps: [.. refIn, .. refOut]),
                 ],
@@ -1081,15 +1230,165 @@ public static partial class StarterPacks
                 Objects =
                 [
                     Panel(b, [.. panelIn, .. panelOut]),
-                    Label($"{b}.head", "Heading", "Next Steps", 1360, 330, 480, 80, Arena ? 58 : 54, Arena ? "Montserrat-Black" : look.Display, caps: Arena,
+                    Label($"{b}.head", "Heading", "Next Steps", 1360, 330, 480, 80, Loud ? 58 : 54, Loud ? "Montserrat-Black" : look.Display, caps: Loud,
                         shrink: true, page: true, steps: [.. headIn, .. headOut]),
                     Label($"{b}.body", "Body", "Text NEXT to 555-0100 or stop by the Welcome Desk after the service.", 1360, 430, 480, 180, 30, look.Body, look.Soft,
                         lineHeight: 1.25, valign: TextVerticalAlignment.Top, shrink: true, page: true, steps: [.. bodyIn, .. bodyOut]),
-                    Block($"{b}.pill", "Button", 1360, 650, 300, 70, color: look.Accent, radius: Arena || Serif ? 0 : 35, steps: [.. pillIn, .. pillOut]),
+                    Block($"{b}.pill", "Button", 1360, 650, 300, 70, fill: AccentFill(), radius: Loud || Elegant ? 0 : 35, steps: [.. pillIn, .. pillOut]),
                     Label($"{b}.pilltext", "Button Label", "Text NEXT", 1360, 650, 300, 70, 24, look.Kicker, look.InkOnAccent, TextHorizontalAlignment.Center,
                         tracking: 3, caps: true, steps: [.. pillTextIn, .. pillTextOut]),
                 ],
                 AnimationOrder = Ids(panelIn, headIn, bodyIn, pillIn, pillTextIn, headOut, bodyOut, pillTextOut, pillOut, panelOut),
+            };
+        }
+
+        // MARK: Camera designs (the house looks)
+
+        /// <summary>
+        /// A camera box: a shape whose fill is a live input. It's made with no camera chosen
+        /// (the shared format's "a camera, which one not set yet"), so the editor and thumbnails
+        /// show the striped camera placeholder until someone picks the church's camera for it in
+        /// the theme editor. Every slide made from the design then shows that camera. Nothing
+        /// here is new to the shared format: the Mac's picture-in-picture objects are the same.
+        /// </summary>
+        private SlideObject Camera(string id, double x, double y, double w, double h, double radius = 0, ObjectStroke? stroke = null,
+            ObjectShadow? shadow = null, List<AnimationStep>? steps = null)
+        {
+            var box = Block(id, "Camera", x, y, w, h, radius: radius, stroke: stroke, shadow: shadow, steps: steps);
+            box.Fill = new ObjectFill { FillKind = FillKind.Media, CaptureSourceKind = CaptureSourceKind.Camera, CaptureSourceId = "", MediaScaleMode = MediaScaleMode.Fill };
+            return box;
+        }
+
+        /// <summary>The framed camera's border: a thin gold line for Covenant, a crisp sky-blue one for Anthem.</summary>
+        private ObjectStroke CameraBorder => Covenant
+            ? new ObjectStroke { ColorHex = WithAlpha(look.Accent, 0.85), Width = 2 }
+            : new ObjectStroke { ColorHex = look.Accent, Width = 4 };
+
+        /// <summary>The soft shadow that lifts a framed camera off the background.</summary>
+        private static ObjectShadow CameraShadow => new() { ColorHex = "#000000A6", BlurRadius = 48, OffsetX = 0, OffsetY = 18 };
+
+        private double CameraRadius => Covenant ? 20 : 8;
+
+        /// <summary>
+        /// The three ways to show a live camera on a slide: framed beside the words, filling one
+        /// side with the words on the other, and filling the screen under a lower third. Like the
+        /// photo designs, nothing leaves on a click: the picture stays until the next slide.
+        /// </summary>
+        private List<Slide> MakeCameraDesigns()
+        {
+            var textFont = Covenant ? "Montserrat-Regular" : "Montserrat-Black";
+            var captionFont = look.Kicker;
+
+            // 1. Picture in picture: the camera framed (rounded corners, a soft shadow, a thin
+            //    accent border) on the right, the words on the left.
+            var p = $"{ThemeId}.cameraPip";
+            var (cx, cy, cw, ch) = Covenant ? (1020.0, 300.0, 760.0, 428.0) : (960.0, 250.0, 820.0, 461.0);
+            var pipCamIn = PlateIn($"{p}.camera.in");
+            var pipTextIn = TextIn($"{p}.text.in", AnimationTrigger.AfterPrevious, -0.4);
+            var pipCapIn = FadeIn($"{p}.caption.in", delay: 0.2, duration: 0.6);
+            var pipObjects = new List<SlideObject>
+            {
+                Camera($"{p}.camera", cx, cy, cw, ch, CameraRadius, CameraBorder, CameraShadow, pipCamIn),
+                Label($"{p}.text", "Text", "Welcome to the family", Covenant ? 150 : 140, cy, Covenant ? 820 : 780, ch, Covenant ? 64 : 70, textFont,
+                    caps: Anthem, tracking: Anthem ? 1 : 0.3, lineHeight: Covenant ? 1.18 : 1.06, shrink: true, shadow: TextShadow(), steps: pipTextIn),
+                Label($"{p}.caption", "Caption", "Live from the sanctuary", cx, cy + ch + (Anthem ? 30 : 22), cw, 44, 24, captionFont, look.Accent,
+                    tracking: look.KickerTracking - 2, caps: true, shadow: TextShadow(14, 2), steps: pipCapIn),
+            };
+            var pipOrder = Ids(pipCamIn, pipTextIn, pipCapIn);
+            if (Anthem)
+            {
+                var barIn = RuleIn($"{p}.bar.in", AnimationTrigger.WithPrevious, 0.1, AnimationEdge.Left, 0.45);
+                pipObjects.Insert(1, Block($"{p}.bar", "Accent Bar", cx, cy + ch + 14, 200, 8, fill: AccentFill(), radius: 0, steps: barIn));
+                pipOrder = Ids(pipCamIn, barIn, pipTextIn, pipCapIn);
+            }
+            var pip = FullSlide("cameraPip", CameraDesigns[0], pipObjects, pipOrder);
+
+            // 2. Split: the camera fills the left of the screen; the words sit on the right.
+            var s = $"{ThemeId}.cameraSplit";
+            var splitCamIn = Covenant ? FadeIn($"{s}.camera.in", duration: 1.0) : PlateIn($"{s}.camera.in", edge: AnimationEdge.Left);
+            var edgeIn = RuleIn($"{s}.edge.in", AnimationTrigger.AfterPrevious, -0.5, AnimationEdge.Top, Covenant ? 1.0 : 0.5);
+            var splitCapIn = TextIn($"{s}.caption.in", AnimationTrigger.AfterPrevious, -0.3, rise: 12);
+            var splitTextIn = TextIn($"{s}.text.in", AnimationTrigger.WithPrevious, 0.12);
+            var split = FullSlide("cameraSplit", CameraDesigns[1],
+            [
+                Camera($"{s}.camera", 0, 0, 1000, 1080, steps: splitCamIn),
+                Covenant
+                    ? Block($"{s}.edge", "Edge", 1000, 140, 1.5, 800, color: look.Accent, radius: 0, steps: edgeIn)
+                    : Block($"{s}.edge", "Edge", 1000, 0, 12, 1080, fill: AccentFill(90), radius: 0, steps: edgeIn),
+                Label($"{s}.text", "Text", "Welcome to the family", 1090, 300, 700, 560, Covenant ? 60 : 66, textFont, valign: TextVerticalAlignment.Top,
+                    caps: Anthem, tracking: Anthem ? 1 : 0.3, lineHeight: Covenant ? 1.2 : 1.06, shrink: true, shadow: TextShadow(18, 3), steps: splitTextIn),
+                Label($"{s}.caption", "Caption", "Live from the sanctuary", 1090, 230, 700, 44, 24, captionFont, look.Accent,
+                    tracking: look.KickerTracking - 2, caps: true, steps: splitCapIn),
+            ], Ids(splitCamIn, edgeIn, splitCapIn, splitTextIn));
+
+            // 3. The camera full screen, a lower third over it (Covenant: words on a soft floor
+            //    with a gold hairline; Anthem: a dark plate over a colour bar). On a key feed the
+            //    full-screen camera counts as a background, so only the lower third goes out.
+            var f = $"{ThemeId}.cameraFull";
+            var fullCamIn = FadeIn($"{f}.camera.in", duration: Covenant ? 1.0 : 0.6);
+            List<SlideObject> fullObjects;
+            List<string> fullOrder;
+            if (Covenant)
+            {
+                var floorIn = FadeIn($"{f}.floor.in", AnimationTrigger.AfterPrevious, -0.4, 1.0);
+                var ruleIn = RuleIn($"{f}.rule.in", AnimationTrigger.WithPrevious, 0.2, duration: 0.9);
+                var textIn = TextIn($"{f}.text.in", AnimationTrigger.AfterPrevious, -0.6);
+                var capIn = TextIn($"{f}.caption.in", AnimationTrigger.WithPrevious, 0.15, rise: 10);
+                fullObjects =
+                [
+                    Camera($"{f}.camera", 0, 0, 1920, 1080, steps: fullCamIn),
+                    Block($"{f}.floor", "Floor", 0, 620, 1920, 460, fill: Floor(), radius: 0, steps: floorIn),
+                    Block($"{f}.rule", "Hairline", 192, 834, 240, 1.5, color: look.Accent, radius: 0, steps: ruleIn),
+                    Label($"{f}.text", "Text", "Pastor Adébáyọ̀ Ọlọ́láolúwa", 192, 846, 1300, 86, 58, "Montserrat-SemiBold", shrink: true, page: true,
+                        shadow: TextShadow(20, 3), steps: textIn),
+                    Label($"{f}.caption", "Caption", "Senior Pastor", 192, 934, 1300, 44, 24, captionFont, look.Accent, tracking: look.KickerTracking - 2,
+                        caps: true, shadow: TextShadow(14, 2), steps: capIn),
+                ];
+                fullOrder = Ids(fullCamIn, floorIn, ruleIn, textIn, capIn);
+            }
+            else
+            {
+                var plateIn = PlateIn($"{f}.plate.in", AnimationTrigger.AfterPrevious, -0.2);
+                var barIn = PlateIn($"{f}.bar.in", AnimationTrigger.WithPrevious, 0.12);
+                var textIn = TextIn($"{f}.text.in", AnimationTrigger.AfterPrevious, -0.3);
+                var capIn = FadeIn($"{f}.caption.in", delay: 0.1, duration: 0.4);
+                fullObjects =
+                [
+                    Camera($"{f}.camera", 0, 0, 1920, 1080, steps: fullCamIn),
+                    Block($"{f}.plate", "Plate", 150, 822, 1000, 104, fill: Gradient(0, (look.Plate, 0), (look.Plate2, 1)), radius: 0,
+                        shadow: new ObjectShadow { ColorHex = "#00000066", BlurRadius = 28, OffsetX = 0, OffsetY = 10 }, steps: plateIn),
+                    Block($"{f}.bar", "Title Bar", 150, 926, 560, 50, fill: AccentFill(), radius: 0, steps: barIn),
+                    Label($"{f}.text", "Text", "Pastor Adébáyọ̀ Ọlọ́láolúwa", 186, 822, 940, 104, 50, "Montserrat-Black", caps: true, tracking: 1,
+                        shrink: true, page: true, steps: textIn),
+                    Label($"{f}.caption", "Caption", "Senior Pastor", 186, 926, 500, 50, 22, "Montserrat-ExtraBold", look.InkOnAccent, tracking: 4,
+                        caps: true, steps: capIn),
+                ];
+                fullOrder = Ids(fullCamIn, plateIn, barIn, textIn, capIn);
+            }
+            return [pip, split, FullSlide("cameraFull", CameraDesigns[2], fullObjects, fullOrder)];
+        }
+
+        /// <summary>
+        /// The camera box overlay: a framed camera in the bottom-right corner with a caption, to put
+        /// a live picture over whatever slide is up (a reading, the announcements).
+        /// </summary>
+        private Overlay CameraBox()
+        {
+            var b = pack.OverlayId(CameraOverlayItem);
+            var camIn = Covenant ? FadeIn($"{b}.camera.in", duration: 0.9) : PopIn($"{b}.camera.in", AnimationTrigger.WithPrevious, null, 0.92);
+            var camOut = Covenant ? FadeOut($"{b}.camera.out", AnimationTrigger.AfterPrevious, -0.1, 0.6) : PopOut($"{b}.camera.out", AnimationTrigger.AfterPrevious, -0.1);
+            var capIn = TextIn($"{b}.caption.in", AnimationTrigger.AfterPrevious, -0.3, rise: 10);
+            var capOut = FadeOut($"{b}.caption.out", AnimationTrigger.OnClick);
+            return new Overlay
+            {
+                Id = b, Name = "Camera Box",
+                Objects =
+                [
+                    Camera($"{b}.camera", 1220, 520, 600, 338, CameraRadius, CameraBorder, CameraShadow, [.. camIn, .. camOut]),
+                    Label($"{b}.caption", "Caption", "Live", 1220, 874, 600, 44, 24, look.Kicker, look.Accent, TextHorizontalAlignment.Right,
+                        tracking: look.KickerTracking - 2, caps: true, shadow: TextShadow(14, 2), steps: [.. capIn, .. capOut]),
+                ],
+                AnimationOrder = Ids(camIn, capIn, capOut, camOut),
             };
         }
 
@@ -1112,7 +1411,7 @@ public static partial class StarterPacks
                 Objects =
                 [
                     Block($"{b}.field", "Field", 460, 470, 1000, 120, color: WithAlpha(look.Plate, 0.85), radius: Minimal || Broadcast ? 60 : 0,
-                        stroke: new ObjectStroke { ColorHex = look.Accent, Width = Serif ? 1.5 : 2.5 }, steps: [fieldIn, fieldOut]),
+                        stroke: new ObjectStroke { ColorHex = look.Accent, Width = Elegant ? 1.5 : 2.5 }, steps: [fieldIn, fieldOut]),
                     new SlideObject
                     {
                         Id = $"{b}.glyph", ObjectKind = SlideObjectKind.Shape, Name = "Search Icon", Text = "", X = 506, Y = 502, Width = 56, Height = 56,

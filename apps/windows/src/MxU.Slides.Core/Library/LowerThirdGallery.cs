@@ -4,7 +4,7 @@ using MxU.Slides.Core.Model;
 
 namespace MxU.Slides.Core.Library;
 
-/// <summary>The four looks the gallery's lower thirds come in.</summary>
+/// <summary>The looks the gallery's lower thirds come in (new looks go at the end: the order is the filter row's).</summary>
 public enum LowerThirdStyle
 {
     /// <summary>Clean and minimal: a quiet dark plate, one thin accent, Poppins.</summary>
@@ -18,6 +18,12 @@ public enum LowerThirdStyle
 
     /// <summary>Editorial: words straight on the picture over a soft shadow, DM Serif Display and fine rules.</summary>
     Editorial,
+
+    /// <summary>Covenant (matches the Covenant theme): ivory Montserrat on a soft floor, gold hairlines, slow dissolves.</summary>
+    Covenant,
+
+    /// <summary>Anthem (matches the Anthem theme): Montserrat Black capitals, dark plates and sky-to-violet colour bars.</summary>
+    Anthem,
 }
 
 /// <summary>
@@ -26,11 +32,16 @@ public enum LowerThirdStyle
 /// </summary>
 public sealed record LowerThirdTemplate(string Id, string Name, string Category, LowerThirdStyle Style, string Description, Func<Overlay> Make)
 {
-    public string StyleName => Style switch
+    public string StyleName => NameOf(Style);
+
+    /// <summary>A look's name as the gallery shows it.</summary>
+    public static string NameOf(LowerThirdStyle style) => style switch
     {
         LowerThirdStyle.Minimal => "Clean",
         LowerThirdStyle.Broadcast => "Broadcast",
         LowerThirdStyle.Glass => "Glass",
+        LowerThirdStyle.Covenant => "Covenant",
+        LowerThirdStyle.Anthem => "Anthem",
         _ => "Editorial",
     };
 }
@@ -55,11 +66,15 @@ public sealed record LowerThirdTemplate(string Id, string Name, string Category,
 /// </para>
 /// Windows-only (the Mac has its eleven starter overlays per pack, which Windows has too).
 /// </summary>
-public static class LowerThirdGallery
+public static partial class LowerThirdGallery
 {
     /// <summary>The categories, in the order the gallery lists them.</summary>
     public static readonly string[] Categories =
         ["Speaker", "Scripture", "Sermon Point", "Song Credits", "Social", "Giving", "Announcement", "Prayer", "Celebration", "Welcome", "Live", "Starting Soon", "Countdown"];
+
+    /// <summary>Every look's name, in the order the gallery's filter row lists them.</summary>
+    public static IReadOnlyList<string> StyleNames { get; } =
+        [.. Enum.GetValues<LowerThirdStyle>().Select(LowerThirdTemplate.NameOf)];
 
     /// <summary>The pack the gallery's overlays go into unless another is chosen.</summary>
     public const string DefaultPack = "Lower Thirds";
@@ -110,15 +125,17 @@ public static class LowerThirdGallery
 
     // MARK: Building
 
+    /// <summary>A gallery design: its id ("gallery." + <paramref name="id"/>), and the composer steps that draw it.</summary>
+    private static LowerThirdTemplate T(string id, string name, string category, LowerThirdStyle style, string description, Action<Composer> design) =>
+        new($"gallery.{id}", name, category, style, description, () =>
+        {
+            var c = new Composer($"gallery.{id}", style);
+            design(c);
+            return c.Build(name);
+        });
+
     private static List<LowerThirdTemplate> Build()
     {
-        LowerThirdTemplate T(string id, string name, string category, LowerThirdStyle style, string description, Action<Composer> design) =>
-            new($"gallery.{id}", name, category, style, description, () =>
-            {
-                var c = new Composer($"gallery.{id}", style);
-                design(c);
-                return c.Build(name);
-            });
         return
         [
             T("speaker.clean", "Speaker", "Speaker", LowerThirdStyle.Minimal,
@@ -175,6 +192,8 @@ public static class LowerThirdGallery
                 "A small glass card in the corner: Service starts in 04:59.", Designs.CountdownCorner),
             T("countdown.center", "Countdown", "Countdown", LowerThirdStyle.Editorial,
                 "Big digits in the middle of the screen, over any background.", Designs.CountdownCenter),
+            // The house looks (Phase 16, LowerThirdGallery.House.cs): one of each for every category.
+            .. HouseTemplates(),
         ];
     }
 
@@ -199,6 +218,9 @@ public static class LowerThirdGallery
         public const string GlassBottom = "#0E11183D";
         public const string GlassEdge = "#FFFFFF5C";
         public const string GlassAccent = "#A8D8FFFF";
+
+        /// <summary>A soft shadow under a plate, so it sits on the picture instead of looking pasted on (Phase 16 polish).</summary>
+        public static ObjectShadow Lift => new() { ColorHex = "#0000005C", BlurRadius = 30, OffsetX = 0, OffsetY = 10 };
 
         public const string Gold = "#D8B47AFF";
         public const string Ivory = "#F6F0E6FF";
@@ -461,7 +483,7 @@ public static class LowerThirdGallery
     {
         public static void SpeakerClean(Composer c)
         {
-            c.Add(c.Box("plate", 150, 852, 700, 118, Composer.Solid(Ink.CleanPlate), 16, new ObjectStroke { ColorHex = Ink.CleanEdge, Width = 1 }),
+            c.Add(c.Box("plate", 150, 852, 700, 118, Composer.Solid(Ink.CleanPlate), 16, new ObjectStroke { ColorHex = Ink.CleanEdge, Width = 1 }, Ink.Lift),
                 [In.Grow(0.97, 0.5)], [Out.Shrink(0.98, 0.35, AnimationTrigger.AfterPrevious, -0.1)]);
             c.Add(c.Box("bar", 178, 878, 4, 66, Composer.Solid(Ink.CleanAccent), 2), [In.Wipe(AnimationEdge.Top, 0, 0.35, AnimationTrigger.AfterPrevious, -0.3)], [Out.Wipe(AnimationEdge.Top)]);
             c.Add(c.Matte("mask.name", 202, 862, 620, 58));
@@ -476,7 +498,7 @@ public static class LowerThirdGallery
         {
             c.Add(c.Box("accent", 150, 826, 12, 144, Composer.Solid(Ink.BroadcastAccent)), [In.Wipe(AnimationEdge.Bottom, 0, 0.3)],
                 [Out.Wipe(AnimationEdge.Bottom, 0, 0.3, AnimationTrigger.AfterPrevious, -0.1)]);
-            c.Add(c.Box("plate", 162, 826, 820, 96, Composer.Gradient(0, ("#0A0C10F5", 0), ("#151922F5", 1))),
+            c.Add(c.Box("plate", 162, 826, 820, 96, Composer.Gradient(0, ("#0A0C10F5", 0), ("#151922F5", 1)), shadow: Ink.Lift),
                 [In.Wipe(AnimationEdge.Left, 30, 0.45, AnimationTrigger.AfterPrevious, -0.15)], [Out.Wipe(AnimationEdge.Right, 30, 0.4, AnimationTrigger.AfterPrevious, -0.15)]);
             c.Add(c.Box("band", 162, 922, 600, 48, Composer.Gradient(0, (Ink.BroadcastAccent, 0), (Ink.BroadcastAccent2, 1))),
                 [In.Wipe(AnimationEdge.Left, 20, 0.4, AnimationTrigger.WithPrevious, 0.12)], [Out.Wipe(AnimationEdge.Right, 20, 0.35)]);
@@ -561,7 +583,7 @@ public static class LowerThirdGallery
 
         public static void CreditsClean(Composer c)
         {
-            c.Add(c.Box("plate", 150, 840, 760, 140, Composer.Solid(Ink.CleanPlate), 14, new ObjectStroke { ColorHex = Ink.CleanEdge, Width = 1 }),
+            c.Add(c.Box("plate", 150, 840, 760, 140, Composer.Solid(Ink.CleanPlate), 14, new ObjectStroke { ColorHex = Ink.CleanEdge, Width = 1 }, Ink.Lift),
                 [In.Grow(0.97, 0.5)], [Out.Shrink(0.98, 0.3, AnimationTrigger.AfterPrevious, -0.1)]);
             c.Add(c.Text("song", "Song Title", "Amazing Grace (My Chains Are Gone)", 180, 856, 700, 42, 30, Fonts.PoppinsSemiBold),
                 [In.Rise(16, 0.5, AnimationTrigger.AfterPrevious, -0.3)], [Out.Fade(0.25)]);
@@ -628,7 +650,7 @@ public static class LowerThirdGallery
 
         public static void GivingClean(Composer c)
         {
-            c.Add(c.Box("plate", 150, 832, 860, 138, Composer.Solid(Ink.CleanPlate), 16, new ObjectStroke { ColorHex = Ink.CleanEdge, Width = 1 }),
+            c.Add(c.Box("plate", 150, 832, 860, 138, Composer.Solid(Ink.CleanPlate), 16, new ObjectStroke { ColorHex = Ink.CleanEdge, Width = 1 }, Ink.Lift),
                 [In.Grow(0.97, 0.5)], [Out.Shrink(0.98, 0.3, AnimationTrigger.AfterPrevious, -0.1)]);
             c.Add(c.Box("badge", 176, 858, 86, 86, Composer.Gradient(135, (Ink.CleanAccent, 0), ("#C9B8FFFF", 1)), 43),
                 [In.Step(StepAnimation.Scale, 0.45, AnimationTrigger.AfterPrevious, -0.3, fade: true, fromScale: 0.5)], [Out.Fade(0.2)]);
@@ -644,7 +666,7 @@ public static class LowerThirdGallery
         {
             c.Add(c.Box("accent", 150, 820, 12, 150, Composer.Solid(Ink.BroadcastAccent)), [In.Wipe(AnimationEdge.Bottom, 0, 0.3)],
                 [Out.Wipe(AnimationEdge.Bottom, 0, 0.3, AnimationTrigger.AfterPrevious, -0.1)]);
-            c.Add(c.Box("plate", 162, 820, 1100, 150, Composer.Gradient(0, ("#0A0C10F5", 0), ("#151922F5", 1))),
+            c.Add(c.Box("plate", 162, 820, 1100, 150, Composer.Gradient(0, ("#0A0C10F5", 0), ("#151922F5", 1)), shadow: Ink.Lift),
                 [In.Wipe(AnimationEdge.Left, 40, 0.5, AnimationTrigger.AfterPrevious, -0.15)], [Out.Wipe(AnimationEdge.Right, 40, 0.4, AnimationTrigger.AfterPrevious, -0.15)]);
             c.Add(c.Text("kicker", "Kicker", "Generosity", 196, 838, 700, 30, 18, Fonts.MontserratBold, Ink.BroadcastAccent, caps: true, tracking: 6, shrink: false),
                 [In.Fade(0.35, AnimationTrigger.AfterPrevious, -0.25)], [Out.Fade(0.2)]);
@@ -664,7 +686,7 @@ public static class LowerThirdGallery
                 [In.Fade(0.3, AnimationTrigger.AfterPrevious, -0.15)], [Out.Fade(0.2)]);
             c.Add(c.Text("day", "Day", "16", 150, 860, 150, 100, 92, Fonts.Digits, align: TextHorizontalAlignment.Center, lineHeight: 0.9, shrink: false),
                 [In.Rise(16, 0.45, AnimationTrigger.WithPrevious, 0.05)], [Out.Fade(0.2)]);
-            c.Add(c.Box("plate", 300, 820, 960, 150, Composer.Gradient(0, ("#0A0C10F5", 0), ("#151922F5", 1))),
+            c.Add(c.Box("plate", 300, 820, 960, 150, Composer.Gradient(0, ("#0A0C10F5", 0), ("#151922F5", 1)), shadow: Ink.Lift),
                 [In.Wipe(AnimationEdge.Left, 40, 0.5, AnimationTrigger.WithPrevious, -0.1)], [Out.Wipe(AnimationEdge.Left, 40, 0.4)]);
             c.AddKinetic(c.Text("title", "Event", "Family Night of Worship", 336, 836, 900, 66, 44, Fonts.MontserratExtraBold, caps: true, tracking: 0.5),
                 KineticSplit.Words, 0.07, [In.Rise(24, 0.45, AnimationTrigger.AfterPrevious, -0.3)], [Out.Fade(0.25)]);
@@ -793,7 +815,7 @@ public static class LowerThirdGallery
 
         public static void SoonClean(Composer c)
         {
-            c.Add(c.Box("plate", 150, 852, 1620, 118, Composer.Solid(Ink.CleanPlate), 16, new ObjectStroke { ColorHex = Ink.CleanEdge, Width = 1 }),
+            c.Add(c.Box("plate", 150, 852, 1620, 118, Composer.Solid(Ink.CleanPlate), 16, new ObjectStroke { ColorHex = Ink.CleanEdge, Width = 1 }, Ink.Lift),
                 [In.Grow(0.98, 0.5)], [Out.Shrink(0.99, 0.3, AnimationTrigger.AfterPrevious, -0.1)]);
             c.AddKinetic(c.Text("head", "Heading", "We're starting soon", 190, 866, 1100, 54, 40, Fonts.PoppinsSemiBold), KineticSplit.Words, 0.08,
                 [In.Rise(20, 0.5, AnimationTrigger.AfterPrevious, -0.3)], [Out.Fade(0.25)]);

@@ -40,7 +40,7 @@ public sealed partial class LowerThirdGalleryViewModel : ObservableObject
 
     public IReadOnlyList<string> Categories { get; } = [AllCategories, .. LowerThirdGallery.Categories];
 
-    public IReadOnlyList<string> Styles { get; } = [AllStyles, "Clean", "Broadcast", "Glass", "Editorial"];
+    public IReadOnlyList<string> Styles { get; } = [AllStyles, .. LowerThirdGallery.StyleNames];
 
     [ObservableProperty]
     public partial string Category { get; set; } = AllCategories;
@@ -271,8 +271,13 @@ public sealed partial class LowerThirdGalleryViewModel : ObservableObject
     /// </summary>
     public bool StandInBehind => Backdrop == 0;
 
-    /// <summary>A design that fills the screen (a title over the walk-in loop) rather than sitting in a third: it has a full-screen layer.</summary>
-    public static bool FillsTheScreen(Overlay overlay) => overlay.Objects.Any(o => o.Width >= 1900 && o.Height >= 1000);
+    /// <summary>
+    /// A design that fills the screen (a title over the walk-in loop) rather than sitting in a third:
+    /// it has a full-screen layer, or a title-sized word (the Covenant and Anthem titles keep their
+    /// shade to a band behind the words, so a key feed isn't dimmed all over).
+    /// </summary>
+    public static bool FillsTheScreen(Overlay overlay) => overlay.Objects.Any(o => o.Width >= 1900 && o.Height >= 1000
+        || o.ObjectKind == SlideObjectKind.Text && o.TextStyle?.FontSize >= 120);
 
     public RenderScene BackdropScene(Overlay overlay) =>
         StandInBehind ? new RenderScene(SceneSize.Hd, SceneColor.Clear) : OverlayPreview.Without(main.Show.Scene(), overlay);

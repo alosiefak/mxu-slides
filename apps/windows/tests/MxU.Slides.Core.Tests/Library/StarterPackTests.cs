@@ -6,7 +6,8 @@ using MxU.Slides.Core.Scene;
 namespace MxU.Slides.Core.Tests.Library;
 
 // Port of starterPacksAreConsistentDocuments (PresenterCoreTests/AnimationPresetTests.swift), run
-// over the Mac's four packs and the four worship looks Windows adds, plus the Windows seeding rules.
+// over the Mac's four packs and the six worship looks Windows adds (the four of Phase 6, and the
+// house looks Covenant and Anthem of Phase 16), plus the Windows seeding rules.
 public class StarterPackTests : ScratchFolderTest
 {
     private static readonly string[] BundledFamilies = ["Poppins", "Montserrat", "BebasNeue", "DMSerifDisplay"];
@@ -45,7 +46,8 @@ public class StarterPackTests : ScratchFolderTest
         Assert.Contains("Verse + Reference", overlays.Select(o => o.Name));
         Assert.Contains("Point", overlays.Select(o => o.Name));
         Assert.Equal(new[] { "Lower Thirds", "Side Thirds", "Full Screen" }.Select(f => $"{pack.Title()}/{f}").ToHashSet(), overlays.Select(o => o.Folder!).ToHashSet());
-        Assert.Equal(StarterPacks.OverlayItems.Length, overlays.Count);
+        // The eleven every pack has, and the house looks' camera box.
+        Assert.Equal(StarterPacks.OverlayItems.Length + (pack.IsHouseLook() ? 1 : 0), overlays.Count);
         Assert.Equal(overlays.Count, overlays.Select(o => o.Id).Distinct().Count());
         foreach (var overlay in overlays)
         {
@@ -83,9 +85,11 @@ public class StarterPackTests : ScratchFolderTest
     [Fact]
     public void ThePacksAreDistinct()
     {
-        Assert.Equal(8, StarterPacks.All.Length);
-        Assert.Equal(8, StarterPacks.All.Select(p => p.ThemeId()).Distinct().Count());
-        Assert.Equal(8, StarterPacks.All.Select(p => p.MakeTheme().FontFamily).Distinct().Count());
+        Assert.Equal(10, StarterPacks.All.Length);
+        Assert.Equal(10, StarterPacks.All.Select(p => p.ThemeId()).Distinct().Count());
+        // Each has its own look: no two share their font, ink and background all at once (the house
+        // looks share Montserrat with Arena and Modern Serif, for its Yoruba letters, not their colours).
+        Assert.Equal(10, StarterPacks.All.Select(p => p.MakeTheme()).Select(t => (t.FontFamily, t.TextColorHex, t.BackgroundColorHex)).Distinct().Count());
         Assert.Equal(["cleanGeometric", "editorialSerif", "boldBlocks", "digital"], StarterPacks.All.Where(p => !p.IsWorshipLook()).Select(p => p.Raw()));
     }
 
@@ -132,7 +136,7 @@ public class StarterPackTests : ScratchFolderTest
                     if (style.PageOnClick == true) Assert.True(style.MinFontSize >= style.FontSize * 0.7, $"{pack}/{slide.Name}");
                     else Assert.True(style.MinFontSize is null, $"{pack}/{slide.Name} would spill off the screen");
                 }
-            var lyrics = pack.MakeTheme().Slides!.Single(s => s.Name == "Lyrics").Objects[0].TextStyle!;
+            var lyrics = pack.MakeTheme().Slides!.Single(s => s.Name == "Lyrics").Objects.First(o => o.ObjectKind == SlideObjectKind.Text).TextStyle!;
             Assert.Null(lyrics.PageOnClick); // the projector holds the whole lyric
         }
     }
@@ -151,11 +155,12 @@ public class StarterPackTests : ScratchFolderTest
             Assert.NotEmpty(builds);
             var theme = pack.MakeTheme();
             var lyrics = theme.Slides!.Single(s => s.Name == "Lyrics");
-            var (placeholder, build) = builds.Single(b => b.Placeholder.Id == lyrics.Objects[0].Id);
+            var lyric = lyrics.Objects.First(o => o.ObjectKind == SlideObjectKind.Text); // Covenant draws a shade beneath it
+            var (placeholder, build) = builds.Single(b => b.Placeholder.Id == lyric.Id);
             Assert.Equal(KineticSplit.Lines, build.Split);
             Assert.True(build.Stagger > 0);
             // The build was made against the theme exactly as saved, so its basis matches.
-            Assert.Equal(KineticExtras.BasisOf(lyrics.Objects[0]), KineticExtras.BasisOf(placeholder));
+            Assert.Equal(KineticExtras.BasisOf(lyric), KineticExtras.BasisOf(placeholder));
             Assert.All(build.In, s => Assert.Null(s.Ranges));
         }
     }
@@ -165,7 +170,7 @@ public class StarterPackTests : ScratchFolderTest
     {
         var library = NewLibrary();
         LibrarySeeder.Seed(library, new DateOnly(2026, 10, 25));
-        Assert.Equal(8, StarterPacks.All.Count(p => library.Get<Theme>(p.ThemeId()) is not null));
+        Assert.Equal(StarterPacks.All.Length, StarterPacks.All.Count(p => library.Get<Theme>(p.ThemeId()) is not null));
         Assert.NotNull(library.Get<Presentation>(StarterContent.CountdownPresentationId));
 
         // An edit to a starter overlay, and an older library without the worship looks.

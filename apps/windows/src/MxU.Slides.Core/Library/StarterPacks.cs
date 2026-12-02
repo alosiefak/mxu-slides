@@ -6,10 +6,14 @@ namespace MxU.Slides.Core.Library;
 /// <summary>
 /// The starter themes and their overlays. The first four have the same ids, layouts, colours and
 /// animation steps as the Mac app's StarterPacks.swift; the worship looks after them (Arena,
-/// Broadcast, Modern Serif, Minimal Sans) are Windows' own, built in StarterPacks.Worship.cs from
-/// the fonts the app ships.
+/// Broadcast, Modern Serif, Minimal Sans, and the two house looks Covenant and Anthem) are
+/// Windows' own, built in StarterPacks.Worship.cs from the fonts the app ships.
 /// </summary>
-public enum StarterPack { CleanGeometric, EditorialSerif, BoldBlocks, Digital, Arena, Broadcast, ModernSerif, MinimalSans }
+/// <remarks>
+/// This enum is Windows' own (it never goes into a shared document: a theme is saved by its id),
+/// so adding a pack at the end is safe. Keep new packs at the end: older ones keep their place.
+/// </remarks>
+public enum StarterPack { CleanGeometric, EditorialSerif, BoldBlocks, Digital, Arena, Broadcast, ModernSerif, MinimalSans, Covenant, Anthem }
 
 public static partial class StarterPacks
 {
@@ -30,6 +34,8 @@ public static partial class StarterPacks
         StarterPack.Arena => "arena",
         StarterPack.Broadcast => "broadcast",
         StarterPack.ModernSerif => "modernSerif",
+        StarterPack.Covenant => "covenant",
+        StarterPack.Anthem => "anthem",
         _ => "minimalSans",
     };
 
@@ -42,6 +48,8 @@ public static partial class StarterPacks
         StarterPack.Arena => "Arena",
         StarterPack.Broadcast => "Broadcast",
         StarterPack.ModernSerif => "Modern Serif",
+        StarterPack.Covenant => "Covenant",
+        StarterPack.Anthem => "Anthem",
         _ => "Minimal Sans",
     };
 
