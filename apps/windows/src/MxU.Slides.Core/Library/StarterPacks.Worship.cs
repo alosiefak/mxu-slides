@@ -626,15 +626,19 @@ public static partial class StarterPacks
             {
                 StarterPack.Arena => ("Montserrat-SemiBold", 60.0, 1.2),
                 StarterPack.ModernSerif => ("DMSerifDisplay-Italic", 68.0, 1.14),
-                StarterPack.Covenant => ("Montserrat-Regular", 60.0, 1.28),
-                StarterPack.Anthem => ("Montserrat-Bold", 62.0, 1.18),
+                // The house looks are read on a 75-inch TV from up to 30 m (see Covenant's lyrics). A verse is
+                // longer than a lyric line, so it can't be as big: 84 pt (capitals about 5 cm) in a heavier
+                // weight and a taller box; a long passage goes on to the next slide rather than shrinking.
+                StarterPack.Covenant => ("Montserrat-SemiBold", 84.0, 1.22),
+                StarterPack.Anthem => ("Montserrat-Bold", 84.0, 1.16),
                 _ => ("Poppins-Regular", 56.0, 1.32),
             };
             var center = look.Centered;
-            objects.Add(Label($"{b}.verse", "Verse", verse, center ? 220 : 192, 220, center ? 1480 : 1400, 500, size, font, align: Align,
+            var house = pack.IsHouseLook();
+            objects.Add(Label($"{b}.verse", "Verse", verse, house ? 130 : center ? 220 : 192, house ? 120 : 220, house ? 1660 : center ? 1480 : 1400, house ? 610 : 500, size, font, align: Align,
                 lineHeight: line, valign: TextVerticalAlignment.Bottom, shadow: TextShadow(20, 3), steps: [.. verseIn, .. verseOut]));
             objects.Add(Block($"{b}.rule", "Rule", center ? 920 : 192, 768, center ? 80 : 64, Elegant ? 1.5 : Anthem ? 6 : 4, fill: AccentFill(), radius: 0, steps: [.. ruleIn, .. ruleOut]));
-            objects.Add(Label($"{b}.ref", "Reference", "John 3:16 (ESV)", center ? 220 : 192, 790, center ? 1480 : 1400, 50, Elegant ? 26 : 30, look.Kicker, look.Accent,
+            objects.Add(Label($"{b}.ref", "Reference", "John 3:16 (ESV)", house ? 130 : center ? 220 : 192, 790, house ? 1660 : center ? 1480 : 1400, house ? 70 : 50, house ? 42 : Elegant ? 26 : 30, look.Kicker, look.Accent,
                 align: Align, tracking: look.KickerTracking - 2, caps: true, steps: [.. refIn, .. refOut]));
             order = Ids(verseIn, ruleIn, refIn, verseOut, refOut, ruleOut);
             return FullSlide("verse", "Verse + Reference", objects, order);
