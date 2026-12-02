@@ -7,6 +7,11 @@ namespace MxU.Slides.Core.Scripture;
 /// One translation the app carries, as listed in <c>Scripture/Bibles/bibles.json</c>: its name,
 /// abbreviation, licence notes (shown in the Bible window's About), where the text came from
 /// (with the download's SHA-256, so it can be checked) and how many verses it has.
+/// <para>
+/// A Bible added on this PC (<see cref="AddedBibles"/>) is listed the same way, in the PC's own
+/// <c>Biblesibles.json</c>, with <see cref="Added"/> set and its own book names
+/// (<see cref="BookNames"/>: "Johanu" in the Yoruba Bible), so its slides say "Johanu 3:16".
+/// </para>
 /// </summary>
 public sealed record BibleTranslation(
     [property: JsonPropertyName("id")] string Id,
@@ -16,9 +21,21 @@ public sealed record BibleTranslation(
     [property: JsonPropertyName("source")] string Source,
     [property: JsonPropertyName("sourceSha256")] string SourceSha256,
     [property: JsonPropertyName("verses")] int Verses,
-    [property: JsonPropertyName("file")] string File)
+    [property: JsonPropertyName("file")] string File,
+    [property: JsonPropertyName("added")] bool Added = false,
+    [property: JsonPropertyName("bookNames")] IReadOnlyList<string?>? BookNames = null,
+    [property: JsonPropertyName("bookAbbreviations")] IReadOnlyList<string?>? BookAbbreviations = null)
 {
     public override string ToString() => Abbreviation;
+
+    /// <summary>
+    /// The book's name as this translation prints it: "Johanu" in the Yoruba Bible, "John" (and
+    /// "Psalm 23" but "Psalms 23–24") in the English ones.
+    /// </summary>
+    public string BookName(int book, bool severalChapters = false) =>
+        BookNames is { } names && book >= 0 && book < names.Count && !string.IsNullOrWhiteSpace(names[book])
+            ? names[book]!
+            : BibleBooks.All[book].DisplayName(severalChapters);
 }
 
 /// <summary>A verse and its words.</summary>
@@ -40,8 +57,11 @@ public sealed record PassageText(
 {
     public bool IsEmpty => Verses.Count == 0;
 
+    /// <summary>The reference with the translation's own book names: "John 3:16–18", "Johanu 3:16–18".</summary>
+    public string Display => PassageReference.Format(Reference.Spans, Translation.BookName);
+
     /// <summary>"John 3:16–18 (KJV)": the name a presentation made from it gets.</summary>
-    public string Title => $"{Reference.Display} ({Translation.Abbreviation})";
+    public string Title => $"{Display} ({Translation.Abbreviation})";
 }
 
 /// <summary>

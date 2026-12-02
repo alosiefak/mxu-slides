@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using System.Text;
 
@@ -252,8 +253,15 @@ public sealed class BibleSearch
                 var c = text[i];
                 if (char.IsLetterOrDigit(c))
                 {
-                    word.Append(char.ToLowerInvariant(c));
+                    // Accented letters are matched without their marks ("Ọlọ́run" is found by
+                    // "olorun"); English letters pass straight through.
+                    if (c < 128) word.Append(char.ToLowerInvariant(c));
+                    else word.Append(BibleBooks.WithoutMarks(c.ToString()).ToLowerInvariant());
                     i++;
+                }
+                else if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark)
+                {
+                    i++; // a tone mark or under-dot typed separately belongs to the word, but isn't compared
                 }
                 else if (c is '\'' or '’' && i + 1 < text.Length && char.IsLetter(text[i + 1]) && word.Length > 0)
                 {

@@ -178,7 +178,7 @@ public static class ScriptureSlides
         var slides = new List<Slide>();
         foreach (var page in pages)
         {
-            var chapter = $"{page.First.BookInfo.DisplayName(severalChapters: false)} {page.First.Chapter}";
+            var chapter = $"{passage.Translation.BookName(page.First.Book)} {page.First.Chapter}";
             if (sections.Count == 0 || sections[^1].Name != chapter)
                 sections.Add(new PresentationSection { Id = LibraryStore.NewId(), Name = chapter });
             var objects = halves is { } two
@@ -203,7 +203,7 @@ public static class ScriptureSlides
         return new Presentation
         {
             Id = LibraryStore.NewId(),
-            Name = $"{passage.Reference.Display} ({translations})",
+            Name = $"{passage.Display} ({translations})",
             PresentationKind = PresentationKind.Deck,
             ThemeId = theme.Id,
             Slides = slides,
@@ -295,7 +295,8 @@ public static class ScriptureSlides
             (first, last) = (verse, verse);
         }
         spans.Add(PassageSpan.Verses(first, last));
-        return $"{PassageReference.Format(spans)} {Translations(passage, beside, " · ")}";
+        // The book as the (first) translation prints it: "Johanu 3:16 YOR" in the Yoruba Bible.
+        return $"{PassageReference.Format(spans, passage.Translation.BookName)} {Translations(passage, beside, " · ")}";
     }
 
     private static bool Covers(PassageSpan span, VerseRef verse) =>

@@ -84,6 +84,7 @@ public sealed class BibleWindow : Window
             if (!updating) model.Query = box.Text;
         };
         model.Changed += Redraw;
+        model.TranslationsChanged += RefillPickers;
         main.PropertyChanged += OnMainChanged;
         PreviewKeyDown += OnKey;
         PreviewTextInput += OnTypedElsewhere;
@@ -95,6 +96,7 @@ public sealed class BibleWindow : Window
         Closed += (_, _) =>
         {
             model.Changed -= Redraw;
+            model.TranslationsChanged -= RefillPickers;
             main.PropertyChanged -= OnMainChanged;
             if (ReferenceEquals(open, this)) open = null;
         };
@@ -128,12 +130,12 @@ public sealed class BibleWindow : Window
 
         // Top: the box, the translations, then books offered and the status line.
         var translations = EditorKit.Picker(
-            [.. model.Translations.Select(t => new EditorChoice(t.Id, $"{t.Abbreviation} · {t.Name}"))],
+            TranslationChoices(),
             model.Translation.Id, id => model.Translation = model.Translations.First(t => t.Id == id), minWidth: 210);
         translations.ToolTip = "The translation passages are shown in";
         translationPicker = translations;
         var compare = EditorKit.Picker(
-            [new EditorChoice("", "No second translation"), .. model.Translations.Select(t => new EditorChoice(t.Id, $"Beside it: {t.Abbreviation}"))],
+            CompareChoices(),
             model.Compare?.Id ?? "", id => model.Compare = model.Translations.FirstOrDefault(t => t.Id == id), minWidth: 170);
         compare.ToolTip = "Show the same passage in a second translation, side by side";
         comparePicker = compare;
@@ -144,6 +146,8 @@ public sealed class BibleWindow : Window
         pickers.Children.Add(translations);
         pickers.Children.Add(compare);
         pickers.Children.Add(about);
+        // Phase 17: a translation the church has a file for (the Yoruba Bible, the NIV), kept on this PC.
+        pickers.Children.Add(OperatorKit.IconButton("", "Add a Bible… (an OpenSong, Zefania or OpenLP file the church has)", () => AddBibleWindow.Run(this)));
         DockPanel.SetDock(pickers, Dock.Right);
         top.Children.Add(pickers);
         top.Children.Add(box);
@@ -320,6 +324,33 @@ public sealed class BibleWindow : Window
         }
     }
 
+    private List<EditorChoice> TranslationChoices() =>
+        [.. model.Translations.Select(t => new EditorChoice(t.Id, $"{t.Abbreviation} · {t.Name}"))];
+
+    private List<EditorChoice> CompareChoices() =>
+        [new EditorChoice("", "No second translation"), .. model.Translations.Select(t => new EditorChoice(t.Id, $"Beside it: {t.Abbreviation}"))];
+
+    // A Bible was added or removed: both pickers list the translations afresh, keeping what's chosen.
+    private void RefillPickers()
+    {
+        updating = true;
+        try
+        {
+            if (translationPicker is not null) translationPicker.ItemsSource = TranslationChoices();
+            if (comparePicker is not null) comparePicker.ItemsSource = CompareChoices();
+        }
+        finally
+        {
+            updating = false;
+        }
+        Sync(translationPicker, model.Translation.Id);
+        Sync(comparePicker, model.Compare?.Id ?? "");
+    }
+
+    /// <summary>The translations the main picker lists (the self-test checks an added Bible appears).</summary>
+    public IEnumerable<string> PickerIds(bool compare) =>
+        ((compare ? comparePicker : translationPicker)?.ItemsSource as IEnumerable<EditorChoice> ?? []).Select(c => c.Id);
+
     // A picker shows the choice made elsewhere too (a "John 3:16 WEB" typed, the self-test).
     private static void Sync(ComboBox? picker, string id)
     {
@@ -468,7 +499,7 @@ public sealed class BibleWindow : Window
         var stack = new StackPanel();
         stack.Children.Add(new TextBlock
         {
-            Text = PassageReference.Of(hit.Verse.Ref).Display, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = EditorKit.Res<Brush>("Accent"),
+            Text = PassageReference.Format(PassageReference.Of(hit.Verse.Ref).Spans, model.Translation.BookName), FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = EditorKit.Res<Brush>("Accent"),
         });
         // The verse, with the words that matched in bold and the rest a little quieter.
         var text = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 13, LineHeight = 19, Foreground = EditorKit.Res<Brush>("MutedText") };
@@ -599,19 +630,39 @@ public sealed class BibleWindow : Window
     }
 }
 
-/// <summary>The translations the app carries: their names, licence notes and where they came from.</summary>
+/// <summary>
+/// The translations the app carries (their names, licence notes and where they came from) and
+/// those added on this PC, each with Remove. "Add a Bible…" adds another.
+/// </summary>
 internal static class BibleAboutWindow
 {
     /// <summary>The window, ready to show (as a dialog from the Bible window; the self-test shows it plainly).</summary>
     public static Window Make(Window owner)
     {
         var window = new Window();
-        EditorKit.Dress(window, owner, "About these Bibles", 560, 520);
+        EditorKit.Dress(window, owner, "About these Bibles", 560, 560);
+        Fill(window);
+        // A Bible added or removed while it's open (from here, or the Bible window): list them afresh.
+        void Refill() => window.Dispatcher.BeginInvoke(() => Fill(window));
+        BibleCatalog.BuiltIn.Changed += Refill;
+        window.Closed += (_, _) => BibleCatalog.BuiltIn.Changed -= Refill;
+        return window;
+    }
+
+    private static void Fill(Window window)
+    {
         var stack = new StackPanel { Margin = new Thickness(18, 14, 18, 14) };
         stack.Children.Add(EditorKit.Muted("MxU Slides carries three public-domain English translations, so scripture works with no internet and nothing to buy. "
             + "Each one's text comes from eBible.org, unchanged except as its note says.", 12, 10));
+        var addedAny = false;
         foreach (var translation in BibleCatalog.BuiltIn.Translations)
         {
+            if (translation.Added && !addedAny)
+            {
+                addedAny = true;
+                stack.Children.Add(new TextBlock { Text = "Added on this PC", FontSize = 13, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2) });
+                stack.Children.Add(EditorKit.Muted("These are kept only on this PC, never in the library, a backup or an export, because most translations are copyrighted.", 12, 8));
+            }
             var card = new StackPanel();
             card.Children.Add(new TextBlock { Text = $"{translation.Name} ({translation.Abbreviation})", FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
             card.Children.Add(EditorKit.Muted(translation.Notes, 12, 4));
@@ -619,16 +670,35 @@ internal static class BibleAboutWindow
             card.Children.Add(new TextBox
             {
                 Text = translation.Source, IsReadOnly = true, FontSize = 11, BorderThickness = new Thickness(0), Background = Brushes.Transparent,
-                Foreground = EditorKit.Res<Brush>("FaintText"), Padding = new Thickness(0), ToolTip = $"SHA-256 of the download: {translation.SourceSha256}",
+                Foreground = EditorKit.Res<Brush>("FaintText"), Padding = new Thickness(0), ToolTip = $"SHA-256 of the {(translation.Added ? "file" : "download")}: {translation.SourceSha256}",
             });
+            if (translation.Added)
+            {
+                var id = translation.Id;
+                var remove = EditorKit.Button("Remove", async () =>
+                {
+                    var sure = MessageBox.Show(window, $"Remove the {translation.Name} ({translation.Abbreviation}) from this PC? You can add it again from its file.",
+                        "Remove a Bible", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+                    if (sure != MessageBoxResult.OK) return;
+                    try { await MainViewModel.RemoveBibleAsync(id); }
+                    catch (Exception error) { MessageBox.Show(window, $"It couldn't be removed: {error.Message}", "Remove a Bible"); }
+                }, "Take this translation off this PC (the file it came from is left alone)");
+                remove.HorizontalAlignment = HorizontalAlignment.Left;
+                remove.Margin = new Thickness(0, 6, 0, 0);
+                card.Children.Add(remove);
+            }
             stack.Children.Add(EditorKit.Card(card, 8));
         }
+        var buttons = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
         var done = EditorKit.Button("Done", window.Close, accent: true);
         done.IsDefault = done.IsCancel = true;
-        done.HorizontalAlignment = HorizontalAlignment.Right;
-        done.Margin = new Thickness(0, 6, 0, 0);
-        stack.Children.Add(done);
+        done.Margin = new Thickness(0);
+        DockPanel.SetDock(done, Dock.Right);
+        buttons.Children.Add(done);
+        var add = EditorKit.Button("Add a Bible…", () => AddBibleWindow.Run(window), "Add a translation the church has a file for (OpenSong, Zefania or OpenLP CSV)");
+        add.HorizontalAlignment = HorizontalAlignment.Left;
+        buttons.Children.Add(add);
+        stack.Children.Add(buttons);
         window.Content = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        return window;
     }
 }

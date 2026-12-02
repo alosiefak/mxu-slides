@@ -1238,6 +1238,16 @@ Blue means only "chosen" or "where the keyboard is". Rows under the mouse in men
 
 **Still to improve:** many code-built windows still set their own font sizes (`FontSize = 12`) and a few hard-coded greys (the slide tiles' `#141414`, `OperatorKit`'s washes, the notice bars). Moving them onto the named sizes and brushes would make the next change even easier. Layout rounding (`UseLayoutRounding`) would make hairlines sharper at 125%, but it can shift things by a pixel, so it was left for a change that can test every window.
 
+## 67. Adding Bible translations from files (Phase 17)
+
+The church reads from the Yoruba Bible, and used the NIV, NKJV, NASB, Amplified and RSV in OpenLP. Most of these are copyrighted, so the app can't carry them; instead the church adds the files it has. In the Bible window press **+** (or **About these Bibles › Add a Bible…**), pick an **OpenSong** or **Zefania** XML file, or either of OpenLP's **books.csv** / **verses.csv**, check the suggested name and short name ("Yoruba", "NIV"), and press **Add**. It appears in both translation pickers at once; **Remove** is in About these Bibles. The walkthrough is [phase17/bibles.md](phase17/bibles.md).
+
+- **Only on this PC.** An added Bible is converted once into `%LOCALAPPDATA%\MxU Slides\Bibles` (`AppPaths.BiblesDirectory`): `bibles.json` lists them and `<id>.tsv.gz` holds each text. That folder is machine-local and is not the library, so the text is never synced, backed up, exported or sent to a Mac. Nothing copyrighted is in the repository: the tests write tiny made-up Bibles while they run.
+- **Same form as the built-in Bibles.** `Core/Scripture/BibleImport.cs` reads the three formats; `Core/Scripture/AddedBibles.cs` writes the verses in the same gzip'd `BOOK chapter verse text` lines and manifest as `Scripture/Bibles/` (section 44). So loading, references, search, next verse and slides are the same code, at the same speed. `BibleCatalog` now takes added translations after the built-in ones (`Add`, `Remove`, `Changed`).
+- **Every book maps to the 66.** Zefania's `bnumber` and OpenLP's book id say which book it is; an OpenSong file with all 66 books is read in order, one with fewer by English name. So **"John 3:16" finds the verse in the Yoruba Bible**. The file's own book names are kept (`BibleTranslation.BookNames`) and used on the slides ("Johanu 3:16 Yoruba") and can be typed too, with or without accents ("Jòhánù 3:16", "johanu 3 16"). English names always win.
+- **Yoruba stays exact.** The words are stored exactly as the file has them, tone marks and under-dots included; only spaces are tidied, and a verse that starts with its own number (OpenLP's Yoruba file) loses that number. Search compares words without their marks, so "olorun" finds "Ọlọ́run". In the Covenant look the verse is Montserrat, which has every Yoruba letter.
+- **Never waiting.** Reading and saving run on a "Bible import" thread at below-normal priority, with a progress bar, never on the UI or Bible threads (`ViewModels/MainViewModel.Bibles.cs`). The button, Remove and the self-test call the same methods.
+
 ## Things to try, to learn by doing
 
 1. **Add a section name.** Make "Spontaneous" a recognised label. In `Lyrics/Reflow.cs`, add it to the list of names just above `LabelPattern`, then add a test in `ReflowTests.cs` and run `dotnet test`.

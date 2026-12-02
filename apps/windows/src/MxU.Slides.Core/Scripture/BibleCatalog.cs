@@ -11,6 +11,18 @@ namespace MxU.Slides.Core.Scripture;
 /// MxU.Slides.Core.dll as embedded resources (see the .csproj), so they travel with the app and
 /// its tests with nothing to install.
 /// <para>
+/// <b>Bibles added on this PC.</b> <see cref="Add"/> and <see cref="Remove"/> put a translation the
+/// church has a file for (the Yoruba Bible, the NIV) beside the built-in ones, after them in the list;
+/// <see cref="AddedBibles"/> does this from the PC's own data folder. An added one is read the
+/// same way and behaves the same everywhere. <see cref="Changed"/> says the list changed.
+/// </para>
+/// <para>
+/// <b>Bibles added on this PC.</b> <see cref="Add"/> and <see cref="Remove"/> put a translation the
+/// church has a file for (the Yoruba Bible, the NIV) beside the built-in ones, after them in the list;
+/// <see cref="AddedBibles"/> does this from the PC's own data folder. An added one is read the
+/// same way and behaves the same everywhere. <see cref="Changed"/> says the list changed.
+/// </para>
+/// <para>
 /// <b>Lazily, and off the UI thread.</b> Nothing is read until a translation is first asked for.
 /// <see cref="LoadAsync"/> and <see cref="SearchAsync"/> do the work on the catalog's own thread
 /// (a <see cref="WorkQueue"/> called "Bible"), never the UI thread and never .NET's shared thread
@@ -26,11 +38,14 @@ public sealed class BibleCatalog
 {
     private static readonly Lazy<BibleCatalog> builtIn = new(() => FromAssembly(typeof(BibleCatalog).Assembly));
 
-    /// <summary>The translations built into the app.</summary>
+    /// <summary>The app's catalog: the translations built into the app, plus any added on this PC.</summary>
     public static BibleCatalog BuiltIn => builtIn.Value;
 
     private readonly Func<BibleTranslation, Stream> open;
     private readonly Lock gate = new();
+    private readonly int builtInCount;
+    private readonly Dictionary<string, Func<Stream>> addedFiles = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<BibleTranslation> translations;
     private readonly Dictionary<string, Lazy<Bible>> bibles = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Lazy<BibleSearch>> indexes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lazy<WorkQueue> worker = new(() => new WorkQueue("Bible", ThreadPriority.Normal));
@@ -38,11 +53,62 @@ public sealed class BibleCatalog
     /// <param name="open">Opens a translation's data file (gzip'd).</param>
     public BibleCatalog(IReadOnlyList<BibleTranslation> translations, Func<BibleTranslation, Stream> open)
     {
-        Translations = translations;
+        this.translations = [.. translations];
+        builtInCount = translations.Count;
         this.open = open;
     }
 
-    public IReadOnlyList<BibleTranslation> Translations { get; }
+    /// <summary>Every translation: the built-in ones, then those added on this PC. A fresh list after each change.</summary>
+    public IReadOnlyList<BibleTranslation> Translations
+    {
+        get { lock (gate) return translations; }
+    }
+
+    /// <summary>Raised (on whichever thread made the change) when a translation is added or removed.</summary>
+    public event Action? Changed;
+
+    /// <summary>True for the translations built into the app (they can't be removed).</summary>
+    public bool IsBuiltIn(string id)
+    {
+        lock (gate) return translations.Take(builtInCount).Any(t => string.Equals(t.Id, id, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Adds a translation (or replaces an added one with the same id). <paramref name="openFile"/>
+    /// opens its data file, gzip'd like the built-in ones.
+    /// </summary>
+    public void Add(BibleTranslation translation, Func<Stream> openFile)
+    {
+        lock (gate)
+        {
+            if (translations.Take(builtInCount).Any(t => string.Equals(t.Id, translation.Id, StringComparison.OrdinalIgnoreCase)))
+                throw new ArgumentException($"“{translation.Id}” is built in.", nameof(translation));
+            Forget(translation.Id);
+            addedFiles[translation.Id] = openFile;
+            translations = [.. translations.Where(t => !string.Equals(t.Id, translation.Id, StringComparison.OrdinalIgnoreCase)), translation];
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>Takes an added translation out of the list and out of memory. False for a built-in one or one not there.</summary>
+    public bool Remove(string id)
+    {
+        lock (gate)
+        {
+            if (!addedFiles.Remove(id)) return false;
+            Forget(id);
+            translations = [.. translations.Where(t => !string.Equals(t.Id, id, StringComparison.OrdinalIgnoreCase))];
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    // Drops a translation's text and search index from memory (called holding the gate).
+    private void Forget(string id)
+    {
+        bibles.Remove(id);
+        indexes.Remove(id);
+    }
 
     /// <summary>The first listed (the KJV).</summary>
     public BibleTranslation Default => Translations[0];
@@ -68,7 +134,7 @@ public sealed class BibleCatalog
     /// </summary>
     public Bible Load(string id) => Entry(bibles, id, t => () =>
     {
-        using var stream = open(t);
+        using var stream = Open(t);
         using var gzip = new GZipStream(stream, CompressionMode.Decompress);
         using var reader = new StreamReader(gzip, Encoding.UTF8);
         return Bible.Read(t, reader);
@@ -107,6 +173,13 @@ public sealed class BibleCatalog
             catch (Exception error) { done.TrySetException(error); }
         });
         return done.Task;
+    }
+
+    private Stream Open(BibleTranslation translation)
+    {
+        Func<Stream>? added;
+        lock (gate) added = addedFiles.GetValueOrDefault(translation.Id);
+        return added is not null ? added() : open(translation);
     }
 
     // One Lazy per translation, so two threads asking at once read it once.

@@ -131,17 +131,57 @@ public static class BibleBooks
             var starting = All.Where(b => b.Aliases.Any(a => a.StartsWith(key, StringComparison.Ordinal))).ToList();
             if (starting.Count == 1) return starting[0];
         }
+        // Then an added Bible's names cut short ("Johan"), only when the English names gave nothing.
+        var added = addedKeys;
+        foreach (var key in Keys(typed))
+        {
+            if (key.Length < 3) continue;
+            var starting = added.Where(p => p.Key.StartsWith(key, StringComparison.Ordinal)).Select(p => p.Value).Distinct().ToList();
+            if (starting.Count == 1) return starting[0];
+        }
         return null;
     }
 
     /// <summary>The book whose name or a short form is exactly <paramref name="typed"/> (any case, spacing or numbering), or null.</summary>
-    public static BibleBook? FindExact(string typed)
+    /// <remarks>With <paramref name="english"/> only the English names and short forms count, not an added Bible's.</remarks>
+    public static BibleBook? FindExact(string typed, bool english = false)
     {
         foreach (var key in Keys(typed))
         {
             if (ByKey.TryGetValue(key, out var book)) return book;
         }
+        if (english) return null;
+        var added = addedKeys;
+        foreach (var key in Keys(typed))
+        {
+            if (added.TryGetValue(key, out var book)) return book;
+        }
         return null;
+    }
+
+    // MARK: Names from added Bibles
+
+    // The book names and short forms of the Bibles added on this PC ("Johanu", "Jhn"), as keys.
+    // Swapped whole when a Bible is added or removed, so a reader on another thread always sees
+    // a complete table. English names always win: an added name that is already an English key
+    // is left out, so adding a Bible can never change what "John" or "Jn" means.
+    private static volatile Dictionary<string, BibleBook> addedKeys = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Lets people type the book names (and short forms) of Bibles added on this PC: "Johanu 3:16"
+    /// finds John 3:16. Each pair is a name and the book's place (0 = Genesis). Replaces the last set.
+    /// </summary>
+    public static void UseAddedNames(IEnumerable<(string Name, int Book)> names)
+    {
+        var table = new Dictionary<string, BibleBook>(StringComparer.Ordinal);
+        foreach (var (name, book) in names)
+        {
+            if (book < 0 || book >= All.Count || string.IsNullOrWhiteSpace(name)) continue;
+            var key = Key(name);
+            if (key.Length < 2 || ByKey.ContainsKey(key)) continue;
+            table.TryAdd(key, All[book]);
+        }
+        addedKeys = table;
     }
 
     /// <summary>
@@ -159,9 +199,26 @@ public static class BibleBooks
         return exact.Concat(starting).Concat(numbered).Distinct().Take(max).ToList();
     }
 
-    /// <summary>Lower case, without spaces, dots or apostrophes ("Song of Songs" → "songofsongs").</summary>
+    /// <summary>
+    /// Lower case, without spaces, dots, apostrophes or accents ("Song of Songs" → "songofsongs",
+    /// "Jòhánù" → "johanu"), so a Yoruba book name can be typed on an English keyboard.
+    /// </summary>
     public static string Key(string text) =>
-        string.Concat(text.Where(c => !char.IsWhiteSpace(c) && c is not ('.' or '\'' or '’'))).ToLowerInvariant();
+        WithoutMarks(string.Concat(text.Where(c => !char.IsWhiteSpace(c) && c is not ('.' or '\'' or '’')))).ToLowerInvariant();
+
+    /// <summary>
+    /// The letters without their accents and under-dots: "Ọlọ́run" → "Olorun". Only for comparing
+    /// what's typed; the Bible's own text is never changed.
+    /// </summary>
+    public static string WithoutMarks(string text)
+    {
+        if (text.All(char.IsAscii)) return text; // English: nothing to do, and quick
+        var parts = text.Normalize(System.Text.NormalizationForm.FormD);
+        var plain = new System.Text.StringBuilder(parts.Length);
+        foreach (var c in parts)
+            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark) plain.Append(c);
+        return plain.ToString().Normalize(System.Text.NormalizationForm.FormC);
+    }
 
     // The ways a typed name can be read: as it is, then with a leading ordinal written as a digit.
     // "Isaiah" must stay Isaiah, so the Roman "I" is only one of the readings, never the only one.
