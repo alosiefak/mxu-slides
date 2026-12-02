@@ -54,6 +54,30 @@ public class OpenLpSongMapperTests
         Assert.All(song.Slides, slide => Assert.Equal("Lyrics", slide.ThemeSlideName));
     }
 
+    // The church's real database (2026-12-02): OpenLP requires an author, so "." stood in on most songs.
+
+    [Theory]
+    [InlineData(".")]
+    [InlineData("..")]
+    [InlineData("...")]
+    [InlineData(" - ")]
+    [InlineData("Author Unknown")]
+    [InlineData("unknown")]
+    public void AStandInAuthorComesInAsNoAuthor(string standIn)
+    {
+        var lyrics = "<song version=\"1.0\"><lyrics><verse type=\"v\" label=\"1\"><![CDATA[Words to sing]]></verse></lyrics></song>";
+        var song = OpenLpSongMapper.MapSong(new OpenLpSong(1, "A Test Song", null, lyrics, "", null, null, [standIn])).Presentation!;
+        Assert.Null(song.Ccli?.Author);
+    }
+
+    [Fact]
+    public void RealAuthorsStayBesideAStandIn()
+    {
+        var lyrics = "<song version=\"1.0\"><lyrics><verse type=\"v\" label=\"1\"><![CDATA[Words to sing]]></verse></lyrics></song>";
+        var song = OpenLpSongMapper.MapSong(new OpenLpSong(1, "A Test Song", null, lyrics, "", null, null, [".", "CAC", "Anonymous", "Fọlákẹ́ Àpẹẹrẹ"])).Presentation!;
+        Assert.Equal("CAC, Anonymous, Fọlákẹ́ Àpẹẹrẹ", song.Ccli?.Author);
+    }
+
     [Fact]
     public void TheVerseOrderBecomesTheArrangement()
     {

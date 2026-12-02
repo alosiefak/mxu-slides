@@ -160,12 +160,23 @@ public static class OpenLpSongMapper
 
     private static string OneLine(string? text) => Regex.Replace(text ?? "", @"\s+", " ").Trim();
 
+    /// <summary>
+    /// OpenLP won't save a song without an author, so churches type a stand-in. The first real
+    /// database (2026-12-02) had "." on 964 songs, ".." on 100, "..." on 65 and "Author Unknown" on
+    /// 35. Those would show as the song's credit, so they come in as no author at all. A name with no
+    /// letter or digit in it, or one of OpenLP's own "unknown" names, is a stand-in. "Anonymous" and
+    /// a hymn book's name stay: they are credits a church chose.
+    /// </summary>
+    internal static bool IsPlaceholderAuthor(string name) =>
+        !name.Any(char.IsLetterOrDigit)
+        || name.Trim().ToLowerInvariant() is "author unknown" or "unknown author" or "unknown" or "n/a" or "na" or "none" or "nil";
+
     /// <summary>The song's credits in the app's own shape, or null when OpenLP had none.</summary>
     private static CCLIInfo? Ccli(OpenLpSong song, string title)
     {
         var digits = new string((song.CcliNumber ?? "").Where(char.IsAsciiDigit).ToArray());
         int? number = int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed > 0 ? parsed : null;
-        var authors = string.Join(", ", song.Authors.Select(OneLine).Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase));
+        var authors = string.Join(", ", song.Authors.Select(OneLine).Where(name => !IsPlaceholderAuthor(name)).Distinct(StringComparer.OrdinalIgnoreCase));
         var copyright = (song.Copyright ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Trim();
         if (number is null && authors.Length == 0 && copyright.Length == 0) return null;
         var year = Regex.Match(copyright, @"\b(?:19|20)\d{2}\b");

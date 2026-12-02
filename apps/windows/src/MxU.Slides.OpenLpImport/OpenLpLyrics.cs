@@ -44,6 +44,16 @@ public static class OpenLpLyrics
     /// <summary>A tag: an opening brace, an optional slash, a short name with no spaces, a closing brace.</summary>
     private static readonly Regex TagPattern = new(@"\{(/?)([^{}\s/]{1,30})\}", RegexOptions.CultureInvariant);
 
+    /// <summary>
+    /// Web-style formatting typed straight into the words, such as <c>&lt;b&gt;Church Account&lt;b&gt;</c>
+    /// (found in the first real database, 2026-12-02). OpenLP draws slides as a web page, so there the
+    /// words came out bold and the tags never showed. Only these well-known names count, so a lyric
+    /// with a "&lt;" in it is left alone.
+    /// </summary>
+    private static readonly Regex HtmlTagPattern = new(
+        @"<\s*/?\s*(b|i|u|s|em|strong|span|font|sup|sub|small|big|strike|mark|center|p|div|br)(\s[^<>]*)?/?\s*>",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
     /// <summary>A break kept apart from the words while they are cleaned (a character no lyric contains).</summary>
     private const string Break = "\u001F";
 
@@ -140,6 +150,8 @@ public static class OpenLpLyrics
             if (!warnings.Contains(warning)) warnings.Add(warning);
             return match.Value;
         });
+        // Web-style tags: a line break stays a new line, the rest go and their words stay.
+        text = HtmlTagPattern.Replace(text, match => match.Groups[1].Value.Equals("br", StringComparison.OrdinalIgnoreCase) ? "\n" : "");
 
         var slides = new List<string>();
         var lines = new List<string>();

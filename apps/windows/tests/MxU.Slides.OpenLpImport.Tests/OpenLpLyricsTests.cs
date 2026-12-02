@@ -50,6 +50,23 @@ public class OpenLpLyricsTests
         Assert.Equal(["One", "Two"], parsed.Verses[0].Slides);
     }
 
+    // The church's real database (2026-12-02): a custom slide had "<b>Church Account<b>". OpenLP drew
+    // that bold; here the tags must go and the words stay.
+
+    [Fact]
+    public void WebStyleFormattingTagsAreDroppedAndTheirWordsKept()
+    {
+        var parsed = OpenLpLyrics.Parse(Xml(("v", "1", "<b>Church Account<b>\n<strong>Sort</strong> <i>code</i><br>next <span style=\"color:red\">line</span>")));
+        Assert.Equal(["Church Account\nSort code\nnext line"], parsed.Verses[0].Slides);
+    }
+
+    [Fact]
+    public void AnglesThatArentFormattingStay()
+    {
+        var parsed = OpenLpLyrics.Parse(Xml(("v", "1", "I <3 You\nGo -> there <now>")));
+        Assert.Equal(["I <3 You\nGo -> there <now>"], parsed.Verses[0].Slides);
+    }
+
     [Fact]
     public void BuiltInFormattingTagsAreDroppedAndTheirWordsKept()
     {
