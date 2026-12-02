@@ -445,6 +445,11 @@ The Mac's tests for the files in these four tables are ported with them. Each ph
   - `Core/Library/StarterPacks.cs` (`StarterPack.Covenant`, `StarterPack.Anthem`), `Core/Library/StarterPacks.Worship.cs` (their looks, `Motion.Dissolve` and `Motion.Lift`, the camera designs and the Camera Box overlay), `Core/Library/LowerThirdGallery.House.cs` (26 gallery designs, two new `LowerThirdStyle` values: a Windows-only enum). Tests: `HouseLookTests.cs` (Core), `HouseLooksYorubaTests.cs` (Windows).
   - Theme ids `pack.covenant.theme` and `pack.anthem.theme`. Everything is built from shared-format fields; the camera box is a shape with a live-input fill and no camera chosen (`captureSourceKind: camera`, `captureSourceId: ""`). The line-by-line lyric builds are Windows extras, like the Phase 6 looks'.
   - Changes to files already listed: `Core/Library/LowerThirdGallery.cs` (partial; soft shadows on the Clean and Broadcast plates; `StyleNames`), `ViewModels/LowerThirdGalleryViewModel.cs` (the style row from `StyleNames`; title-sized words preview over the worship picture), `Infrastructure/SelfTest.Looks.cs` (one call to `HouseLooksCheck` in `Infrastructure/SelfTest.HouseLooks.cs`).
+- **Phase 17, adding Bibles from files** (section 67; the Mac has no Bible yet). The walkthrough is [phase17/bibles.md](phase17/bibles.md).
+  - `Core/Scripture/BibleImport.cs` (OpenSong, Zefania and OpenLP CSV readers), `Core/Scripture/AddedBibles.cs` (the PC's own `Bibles` folder), `Core/Scripture/BibleCatalog.cs` (`Add`, `Remove`, `IsBuiltIn`, `Changed`), `Core/Scripture/BibleBooks.cs` (`UseAddedNames`, `WithoutMarks`), `BibleTranslation.BookNames` and `BookName`, `PassageText.Display`. Tests: `AddedBiblesTests.cs` (Core), with made-up Bibles only.
+  - `ViewModels/MainViewModel.Bibles.cs`, `Views/AddBibleWindow.cs`, `Infrastructure/AppPaths.cs` (`BiblesDirectory`), `Infrastructure/SelfTest.Bibles.cs`.
+  - Nothing is stored in shared documents or Windows extras; an added Bible's text stays in `%LOCALAPPDATA%\MxU Slides\Bibles`.
+  - Changes to files already listed: `Views/BibleWindow.cs` (the + button, pickers refilled, About's Remove and Add a Bible…), `ViewModels/ScriptureViewModel.cs` (follows added and removed Bibles; the translation's book names in the status and headings), `ViewModels/MainViewModel.Assistant.cs` (reads the added Bibles first), `Core/Scripture/ScriptureSlides.cs` and `PassageReference.cs` (book names per translation; accents in typed names), `Core/Scripture/BibleSearch.cs` (words compared without marks), `Infrastructure/SelfTest.cs` (one `Section` line).
 
 ## Not ported yet, not done, not verified
 
@@ -677,3 +682,12 @@ The walkthrough is [phase16/looks.md](phase16/looks.md).
 - The camera designs were only seen with a picture standing in for a camera (the self-test has no camera). A real live input in the camera box was not tried.
 - Only Montserrat among the bundled fonts has Yoruba's under-dotted letters. The older looks and gallery styles that set names or verses in DM Serif Display, Bebas Neue or Poppins (Modern Serif, the Editorial gallery designs, Broadcast, Minimal Sans…) still borrow those letters from a system font. Covenant and Anthem don't.
 - The Pre-Service Countdown deck still has the four Phase 6 looks only.
+
+### Phase 17: adding Bibles from files
+
+The walkthrough is [phase17/bibles.md](phase17/bibles.md).
+
+- Never tried on the church's real Bible files: every test uses made-up Bibles. The formats were written from their published shapes.
+- The file picker picks a file; for OpenLP's pair, pick either CSV (no folder picker).
+- An OpenSong file with fewer than 66 books and non-English names can't be mapped (the Add window lists what it left out). There is no screen to edit an added translation's book names.
+- A PC that hasn't added a translation falls back to the KJV if a backup from another PC chose it.

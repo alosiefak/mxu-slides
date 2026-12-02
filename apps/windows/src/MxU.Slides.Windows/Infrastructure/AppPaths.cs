@@ -17,5 +17,11 @@ public static class AppPaths
     public static string SettingsFile => Path.Combine(DataRoot, "settings.json");
     public static string SessionFile => Path.Combine(LocalRoot, "session.json");
     public static string LogDirectory => Path.Combine(LocalRoot, "Logs");
+
+    /// <summary>
+    /// Bibles added on this PC (the Yoruba Bible, the NIV…). Machine-local on purpose: most are
+    /// copyrighted, so their text stays on this PC and never travels with the library or a backup.
+    /// </summary>
+    public static string BiblesDirectory => Path.Combine(LocalRoot, "Bibles");
     public static string RunningMarker => Path.Combine(LocalRoot, "running.marker");
 }

@@ -83,6 +83,8 @@ public sealed partial class ScriptureViewModel : ObservableObject
     {
         this.main = main;
         var settings = main.Settings;
+        _ = MainViewModel.AddedBibles; // the Bibles added on this PC join the catalog first
+        catalog.Changed += OnTranslationsChanged;
         translation = catalog.Find(settings.ScriptureTranslation) ?? catalog.Default;
         compare = catalog.Find(settings.ScriptureCompare);
         bothOnSlides = settings.ScriptureCompareOnSlides;
@@ -103,6 +105,22 @@ public sealed partial class ScriptureViewModel : ObservableObject
     public event Action? Changed;
 
     public IReadOnlyList<BibleTranslation> Translations => catalog.Translations;
+
+    /// <summary>Raised on the UI thread when a Bible is added or removed (the window refills its pickers).</summary>
+    public event Action? TranslationsChanged;
+
+    /// <summary>True for a Bible added on this PC (it can be removed); false for a built-in one.</summary>
+    public bool CanRemove(BibleTranslation translation) => translation.Added && !catalog.IsBuiltIn(translation.Id);
+
+    // A Bible was added or removed (on the import thread): back on the UI thread, a removed one
+    // that was chosen gives way to the KJV (or to no second translation), then the pickers refill.
+    private void OnTranslationsChanged() => typingPause.Dispatcher.BeginInvoke(() =>
+    {
+        if (catalog.Find(translation.Id) is null) Translation = catalog.Default;
+        if (compare is not null && catalog.Find(compare.Id) is null) Compare = null;
+        TranslationsChanged?.Invoke();
+        Changed?.Invoke();
+    });
 
     // MARK: Choices
 
@@ -373,7 +391,7 @@ public sealed partial class ScriptureViewModel : ObservableObject
         }
         // The slides follow from the layout thread a moment later; the list and the preview change
         // together then, so they never disagree. Meanwhile the status says what's coming.
-        Status = $"{passage.Reference.Display} · {Count(passage.Verses.Count, "verse")} · making the slides…";
+        Status = $"{passage.Display} · {Count(passage.Verses.Count, "verse")} · making the slides…";
         Changed?.Invoke();
         Ready = ShowWhenMade(passage, Beside(passage), bible, MxuJson.Clone(theme), Options, mine);
     }
@@ -456,7 +474,7 @@ public sealed partial class ScriptureViewModel : ObservableObject
                     .FirstOrDefault(t => catalog.Loaded(t.Id) is { } other && passage.Absent.All(other.Contains));
             return;
         }
-        Status = $"{passage.Reference.Display} · {Count(passage.Verses.Count, "verse")} · {Count(Preview?.Slides.Count ?? 0, "slide")}";
+        Status = $"{passage.Display} · {Count(passage.Verses.Count, "verse")} · {Count(Preview?.Slides.Count ?? 0, "slide")}";
         if (passage.Absent.Count > 0)
         {
             Status += " · " + AbsentVerses.Explain(passage.Absent, bible, others);
@@ -536,7 +554,7 @@ public sealed partial class ScriptureViewModel : ObservableObject
             var chapter = (verse.Ref.Book, verse.Ref.Chapter);
             rows.Add(new VerseRow(verse.Ref, verse.Text, twin, page)
             {
-                Heading = chapters > 1 && chapter != previous ? $"{verse.Ref.BookInfo.DisplayName(false)} {verse.Ref.Chapter}" : null,
+                Heading = chapters > 1 && chapter != previous ? $"{passage.Translation.BookName(verse.Ref.Book)} {verse.Ref.Chapter}" : null,
             });
             previous = chapter;
         }

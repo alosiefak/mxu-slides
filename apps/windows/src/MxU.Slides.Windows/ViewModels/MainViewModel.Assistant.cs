@@ -75,8 +75,11 @@ public sealed partial class MainViewModel
     }
 
     // The translation the Bible window uses, read off the UI thread the first time.
-    private Task<Bible> AssistantBible() =>
-        BibleCatalog.BuiltIn.LoadAsync((BibleCatalog.BuiltIn.Find(Settings.ScriptureTranslation) ?? BibleCatalog.BuiltIn.Default).Id);
+    private Task<Bible> AssistantBible()
+    {
+        _ = AddedBibles; // the usual translation may be one added on this PC
+        return BibleCatalog.BuiltIn.LoadAsync((BibleCatalog.BuiltIn.Find(Settings.ScriptureTranslation) ?? BibleCatalog.BuiltIn.Default).Id);
+    }
 
     // MARK: Suggest with AI (Make Slides)
 

@@ -379,7 +379,7 @@ public static class BibleImport
     {
         var stem = Path.GetFileNameWithoutExtension(source);
         if (format == BibleFileFormat.OpenLpCsv) stem = title ?? stem;
-        var looksYoruba = names.Count(n => n is not null) >= 10 && verses.Take(500).Any(v => v.Text.IndexOfAny(['ọ', 'ẹ', 'ṣ', 'Ọ', 'Ẹ', 'Ṣ']) >= 0);
+        var looksYoruba = names.Count(n => n is not null) >= 3 && verses.Take(500).Any(v => v.Text.IndexOfAny(['ọ', 'ẹ', 'ṣ', 'Ọ', 'Ẹ', 'Ṣ']) >= 0);
         var name = !string.IsNullOrWhiteSpace(title) && format != BibleFileFormat.OpenLpCsv ? title.Trim() : looksYoruba ? "Yoruba Bible" : stem;
         var abbreviation = SuggestAbbreviation(identifier) ?? (looksYoruba ? "Yoruba" : SuggestAbbreviation(stem)) ?? "Added";
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
