@@ -46,6 +46,12 @@ public sealed record PassageSpan(int Book, int FirstChapter, int? FirstVerse, in
 /// </summary>
 public sealed record PassageReference(IReadOnlyList<PassageSpan> Spans, string? Translation = null)
 {
+    /// <summary>
+    /// The abbreviations of the Bibles added on this PC ("YOR", "NIV"), so "John 3:16 YOR" reads
+    /// the Yoruba. <see cref="AddedBibles"/> keeps this up to date; swapped whole, never changed in place.
+    /// </summary>
+    public static volatile IReadOnlyList<string> AddedAbbreviations = [];
+
     /// <summary>The reference read from <paramref name="text"/>, or null when it isn't one (then it's a word search).</summary>
     public static PassageReference? Parse(string text) => Parser.Parse(text);
 
@@ -57,8 +63,12 @@ public sealed record PassageReference(IReadOnlyList<PassageSpan> Spans, string? 
 
     public override string ToString() => Display;
 
-    /// <summary>Writes spans the way a reference is usually printed: en dashes, the book named once.</summary>
-    public static string Format(IReadOnlyList<PassageSpan> spans)
+    /// <summary>
+    /// Writes spans the way a reference is usually printed: en dashes, the book named once.
+    /// <paramref name="bookName"/> names a book (its place, and whether several chapters are
+    /// shown) in a translation's own words ("Johanu"); without it, the English name.
+    /// </summary>
+    public static string Format(IReadOnlyList<PassageSpan> spans, Func<int, bool, string>? bookName = null)
     {
         var text = new StringBuilder();
         PassageSpan? previous = null;
@@ -67,7 +77,7 @@ public sealed record PassageReference(IReadOnlyList<PassageSpan> Spans, string? 
             var book = BibleBooks.All[group[0].Book];
             var severalChapters = group.Any(s => s.LastChapter != s.FirstChapter) || group.Select(s => s.FirstChapter).Distinct().Count() > 1;
             if (text.Length > 0) text.Append("; ");
-            text.Append(book.DisplayName(severalChapters)).Append(' ');
+            text.Append(bookName?.Invoke(book.Index, severalChapters) ?? book.DisplayName(severalChapters)).Append(' ');
             previous = null;
             foreach (var span in group)
             {
@@ -179,7 +189,7 @@ public sealed record PassageReference(IReadOnlyList<PassageSpan> Spans, string? 
                 }
             }
             var start = i;
-            while (i < piece.Length && (char.IsLetter(piece[i]) || piece[i] is ' ' or '.' or '\'' or '’')) i++;
+            while (i < piece.Length && (IsLetter(piece[i]) || piece[i] is ' ' or '.' or '\'' or '’')) i++;
             var name = piece[start..i];
             if (name.Trim().Length == 0) return (null, piece, false);
             // "Matthew 3 v 28": the "v" comes after the chapter, so the name never takes it in.
@@ -338,6 +348,10 @@ public sealed record PassageReference(IReadOnlyList<PassageSpan> Spans, string? 
 
         private static bool At(List<Token> tokens, int at, Kind kind) => at < tokens.Count && tokens[at].Kind == kind;
 
+        // A letter, or an accent or under-dot typed as a separate mark ("Jòhánù" typed with a Yoruba keyboard).
+        private static bool IsLetter(char c) =>
+            char.IsLetter(c) || CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark;
+
         private static bool Number(List<Token> tokens, ref int at, out int value)
         {
             value = 0;
@@ -353,10 +367,11 @@ public sealed record PassageReference(IReadOnlyList<PassageSpan> Spans, string? 
             var end = text.Length;
             while (end > 0 && text[end - 1] is ')' or ' ') end--;
             var start = end;
-            while (start > 0 && char.IsLetter(text[start - 1])) start--;
+            while (start > 0 && IsLetter(text[start - 1])) start--;
             if (start == end || start == 0) return (text, null);
             var word = text[start..end].ToUpperInvariant();
-            var known = ScriptureReference.Translations.Split('|').Concat(["WEB", "ASV"]).Contains(word);
+            var known = ScriptureReference.Translations.Split('|').Concat(["WEB", "ASV"]).Contains(word)
+                || AddedAbbreviations.Contains(word, StringComparer.OrdinalIgnoreCase);
             if (!known) return (text, null);
             var body = text[..start].TrimEnd(' ', '(');
             // Only when what's left still has a chapter: "Job" is a book, not a translation's leftovers.
