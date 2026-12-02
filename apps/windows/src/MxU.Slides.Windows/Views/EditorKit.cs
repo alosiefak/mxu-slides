@@ -98,7 +98,8 @@ internal static class EditorKit
     /// <summary>The rounded box each step, condition or combo sits in.</summary>
     public static Border Card(UIElement child, double bottom = 6) => new()
     {
-        Child = child, Background = new SolidColorBrush(Color.FromRgb(0x2A, 0x2A, 0x2A)), BorderBrush = Res<Brush>("Border"),
+        // Raised: one step up from the panel it sits in (Themes/Dark.xaml), so it reads as a card.
+        Child = child, Background = Res<Brush>("Raised"), BorderBrush = Res<Brush>("Border"),
         BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8, 10, 6),
         Margin = new Thickness(0, 0, 0, bottom),
     };

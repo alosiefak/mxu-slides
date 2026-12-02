@@ -1199,6 +1199,43 @@ Church members said the app looked "basic, like OpenLP". Phase 16 adds two looks
 
 **Tests.** `HouseLookTests` (Core) checks the ids never change, every design is present, every typed word is Montserrat, nothing sits off the canvas or covers it, and an older library gains the looks. The self-test (section `Looks`, `SelfTest.HouseLooks.cs`) saves pictures `66-house-…` (English and Yoruba, over a busy photo and over black), `67-camera-…` and `68-keyfeed-…`, and `63-gallery-…` for every gallery design.
 
+## 66. Where the app's look lives, and how to change it
+
+The operator's windows (not the slides) take their look from **one file**: `src/MxU.Slides.Windows/Themes/Dark.xaml`. `App.xaml` loads it, so everything in it reaches every window: the XAML windows through `{StaticResource Card}`, and the windows built in code through `EditorKit.Res<Brush>("Card")`. In December 2026 church members called the app "basic", so this file was refined, with nothing moved: every button, panel and menu is where it was, with the same name and the same keys.
+
+**The palette** is a deep, slightly warm charcoal. Surfaces get lighter as they come forward:
+
+| Name | Colour | Used for |
+|---|---|---|
+| `ChromeBar` | `#151412` | the top toolbar, and the title bars |
+| `BasePlane` | `#1A1917` | the window behind everything |
+| `Card` | `#22211E` | panels (`Panel` style), menus, tool tips |
+| `Raised` / `Hover` / `Pressed` | `#2B2A26` / `#363430` / `#1E1D1A` | a button, under the mouse, held down |
+| `Field` | `#141311` | text boxes: a darker well that says "type here" |
+| `Border` / `BorderStrong` | `#393732` / `#55524B` | hairline edges; the edge under the mouse |
+| `Text` / `MutedText` / `FaintText` | `#F2EFEA` / `#ADA79E` / `#938D84` | words, quieter words, hints |
+| `Accent` / `AccentFill` | `#5B95F5` / `#2F6BD6` | the one accent: rings and selection; the filled main button |
+| `Live` / `Good` / `Warn` | `#EF4444` / `#7ED957` / `#FFB826` | unchanged meanings: live and Clear All, on air, warnings |
+
+Blue means only "chosen" or "where the keyboard is". Rows under the mouse in menus and drop-downs use a neutral grey (`MenuHighlight`), so the eye goes to what is selected, not to what the mouse happens to touch. Every text colour reads at WCAG AA (4.5:1) on every surface, hints included; `tests/MxU.Slides.Windows.Tests/Views/AppLookTests.cs` reads the colours out of `Dark.xaml` and checks this, so a future change can't quietly make text unreadable.
+
+**Type.** One font, Segoe UI Variable (Windows 11's own; Segoe UI on Windows 10), which is drawn crisply at 100% and 125%. The scale has five sizes, named so code can use them: `CaptionSize` 11 (section labels such as SERVICE, hints), `SmallSize` 12 (tool tips, secondary lines), `BodySize` 13 (everything else), `SubtitleSize` 15 and `TitleSize` 18.
+
+**Controls.** Every common control has one template here, with the same 6-pixel corners and the same states:
+- *Hover* lightens the surface and strengthens the edge; *pressed* darkens it; *disabled* fades to 45%.
+- *Keyboard focus* draws an accent ring just outside the control (`FocusRing`). WPF shows a `FocusVisualStyle` only when you move with Tab or the arrow keys, never after a click, so mouse users don't see rings flashing. The ring floats above the window, so nothing moves.
+- *Text boxes* turn their edge blue and show a soft blue halo while you type in them. The halo is drawn outside the box (a negative margin), so the layout is the same as before.
+- *Tick boxes, radio buttons, sliders, expanders and the progress bar* used Windows' light-theme drawings before, which looked out of place on dark panels. They now have dark templates: a rounded box that fills blue with a white tick, a thin rail with a round knob. The slider keeps the standard `Slider.DecreaseLarge`/`IncreaseLarge` commands, so clicking the rail still pages it.
+- *Menus, drop-downs and tool tips* float on a soft shadow (`FloatShadow`). The shadow needs room, so their card has a right and bottom margin; the left and top edges stay where they were, so a menu still opens exactly under the mouse. Panels have no shadow, only a hairline edge: shadows cost drawing time, and the `Responsiveness` self-test checks that windows still open quickly.
+
+**Title bars.** Windows draws a window's title bar itself, outside WPF, so it stayed white. `Views/DarkTitleBars.cs` asks the Desktop Window Manager for a dark one (`DwmSetWindowAttribute`), and on Windows 11 for the exact caption, text and edge colours from `Dark.xaml`. `App.OnStartup` installs it once; it then runs as each window loads.
+
+**The slide grid is untouched on purpose:** the live slide's red border, the selected slide's blue one and the section colour bars are drawn by `MainWindow.xaml`'s slide tile, not by this file.
+
+**To change the look:** change a colour in `Dark.xaml` and the whole app follows. To change how a control behaves when hovered or focused, edit its `ControlTemplate.Triggers`. Run `AppLookTests` after a colour change, and look at the self-test pictures.
+
+**Still to improve:** many code-built windows still set their own font sizes (`FontSize = 12`) and a few hard-coded greys (the slide tiles' `#141414`, `OperatorKit`'s washes, the notice bars). Moving them onto the named sizes and brushes would make the next change even easier. Layout rounding (`UseLayoutRounding`) would make hairlines sharper at 125%, but it can shift things by a pixel, so it was left for a change that can test every window.
+
 ## Things to try, to learn by doing
 
 1. **Add a section name.** Make "Spontaneous" a recognised label. In `Lyrics/Reflow.cs`, add it to the list of names just above `LabelPattern`, then add a test in `ReflowTests.cs` and run `dotnet test`.

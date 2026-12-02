@@ -55,7 +55,7 @@
 
     <DockPanel>
         <!-- The top bar: volunteer mode is on, the service, and the way out. -->
-        <Border DockPanel.Dock="Top" Background="#181818" BorderBrush="{StaticResource Border}" BorderThickness="0,0,0,1" Padding="12,8">
+        <Border DockPanel.Dock="Top" Background="{StaticResource ChromeBar}" BorderBrush="{StaticResource Border}" BorderThickness="0,0,0,1" Padding="12,8">
             <DockPanel>
                 <Image Source="/Assets/AppIcon256.png" Width="24" Height="24" DockPanel.Dock="Left" />
                 <TextBlock Text="MxU Slides" FontSize="15" FontWeight="SemiBold" Margin="10,0,12,0" VerticalAlignment="Center" DockPanel.Dock="Left" />
