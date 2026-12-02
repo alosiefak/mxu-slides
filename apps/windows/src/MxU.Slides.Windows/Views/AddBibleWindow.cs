@@ -33,7 +33,7 @@ public sealed class AddBibleWindow : Window
     private AddBibleWindow(Window owner, string path)
     {
         EditorKit.Dress(this, owner, "Add a Bible", 520, 360);
-        SizeToContent = SizeToContent.Height;
+        SizeToContent = SizeToContent.WidthAndHeight; // the stack below sets the width, so nothing is cut off
         ResizeMode = ResizeMode.NoResize;
         add = EditorKit.Button("Add", () => _ = AddAsync(), "Keep this translation on this PC", accent: true);
         add.IsDefault = true;
@@ -48,19 +48,19 @@ public sealed class AddBibleWindow : Window
         fields.Children.Add(EditorKit.Muted("Short name (shown on the slides, and typed after a reference: John 3:16 NIV)", 12, 0));
         fields.Children.Add(abbreviation);
         fields.Children.Add(problem);
-        fields.Children.Add(EditorKit.Faint("Kept only on this PC: never in the library, a backup or an export. Most translations are copyrighted; add only ones the church may use."));
+        fields.Children.Add(EditorKit.Muted("Kept only on this PC: never in the library, a backup or an export. Most translations are copyrighted; add only ones the church may use.", 11, 0));
         abbreviation.TextChanged += (_, _) => Check();
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
         buttons.Children.Add(cancel);
         buttons.Children.Add(add);
-        var stack = new StackPanel { Margin = new Thickness(18, 14, 18, 14) };
+        var stack = new StackPanel { Width = 460 };
         stack.Children.Add(heading);
         stack.Children.Add(detail);
         stack.Children.Add(progress);
         stack.Children.Add(fields);
         stack.Children.Add(buttons);
-        Content = stack;
+        Content = new Border { Padding = new Thickness(18, 14, 18, 14), Child = stack };
 
         heading.Text = $"Reading {System.IO.Path.GetFileName(path)}…";
         detail.Text = "This takes a few seconds for a whole Bible.";
