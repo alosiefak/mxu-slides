@@ -441,6 +441,10 @@ The Mac's tests for the files in these four tables are ported with them. Each ph
   - Third-party: `Microsoft.Data.Sqlite` 10.0.15 (MIT), which brings `SQLitePCLRaw` 2.1.13 (Apache-2.0) and `e_sqlite3.dll`, a build of SQLite (public domain). Their notices ship beside the app as `SQLITE-NOTICES.txt`.
   - Nothing new is stored in shared documents or Windows extras. An imported song is an ordinary `Presentation` with the origin `lyricsFile` and the detail "OpenLP".
   - Changes to files already listed: `Views/MainWindow.xaml.cs` (`ImportFiles` sends `.sqlite` and `.zip` to the OpenLP window; the Import dialog's filter), `Views/SettingsWindow.xaml(.cs)` (the button), `Views/OnboardingWindow.cs` (the choice in "Bring your songs in"), `Infrastructure/SelfTest.cs` (one `Section` line).
+- **Phase 16, the house looks Covenant and Anthem** (section 65; the Mac has no twin). The walkthrough is [phase16/looks.md](phase16/looks.md).
+  - `Core/Library/StarterPacks.cs` (`StarterPack.Covenant`, `StarterPack.Anthem`), `Core/Library/StarterPacks.Worship.cs` (their looks, `Motion.Dissolve` and `Motion.Lift`, the camera designs and the Camera Box overlay), `Core/Library/LowerThirdGallery.House.cs` (26 gallery designs, two new `LowerThirdStyle` values: a Windows-only enum). Tests: `HouseLookTests.cs` (Core), `HouseLooksYorubaTests.cs` (Windows).
+  - Theme ids `pack.covenant.theme` and `pack.anthem.theme`. Everything is built from shared-format fields; the camera box is a shape with a live-input fill and no camera chosen (`captureSourceKind: camera`, `captureSourceId: ""`). The line-by-line lyric builds are Windows extras, like the Phase 6 looks'.
+  - Changes to files already listed: `Core/Library/LowerThirdGallery.cs` (partial; soft shadows on the Clean and Broadcast plates; `StyleNames`), `ViewModels/LowerThirdGalleryViewModel.cs` (the style row from `StyleNames`; title-sized words preview over the worship picture), `Infrastructure/SelfTest.Looks.cs` (one call to `HouseLooksCheck` in `Infrastructure/SelfTest.HouseLooks.cs`).
 
 ## Not ported yet, not done, not verified
 
@@ -665,3 +669,11 @@ The walkthrough is [phase15/openlp-import.md](phase15/openlp-import.md).
 - A lyric line that reads like a section name ("Chorus") starts a new section. The summary lists it; nothing prevents it.
 - Lyrics are re-cut into slides by the app's own phrasing, so slide breaks differ from OpenLP's. Only OpenLP's split marks are kept as breaks.
 - The import is not an undo step (neither is the ProPresenter import).
+
+### Phase 16: the house looks
+
+The walkthrough is [phase16/looks.md](phase16/looks.md).
+
+- The camera designs were only seen with a picture standing in for a camera (the self-test has no camera). A real live input in the camera box was not tried.
+- Only Montserrat among the bundled fonts has Yoruba's under-dotted letters. The older looks and gallery styles that set names or verses in DM Serif Display, Bebas Neue or Poppins (Modern Serif, the Editorial gallery designs, Broadcast, Minimal Sans…) still borrow those letters from a system font. Covenant and Anthem don't.
+- The Pre-Service Countdown deck still has the four Phase 6 looks only.

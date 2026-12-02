@@ -130,7 +130,7 @@ public static partial class StarterPacks
             Quote: "Montserrat-Bold", Title: "Montserrat-Black",
             Ink: "#FFFFFFFF", Soft: "#FFFFFFC7", Accent: AnthemAccent, InkOnAccent: "#06121CFF",
             Plate: "#07090EF0", Plate2: "#121725F0", Backdrop: "#07080CFF",
-            Caps: true, Centered: true, LyricSize: 94, LyricLine: 1.04, LyricTracking: 1, KickerTracking: 8,
+            Caps: true, Centered: true, LyricSize: 94, LyricLine: 1.1, LyricTracking: 1, KickerTracking: 8,
             Radius: 0, Motion: Motion.Lift, Rise: 46, Stagger: 0.15, Shadow: "#000000C2"),
         _ => new(
             Lyric: "Poppins-Medium", Display: "Poppins-SemiBold", Body: "Poppins-Regular", Kicker: "Poppins-Medium",
@@ -582,7 +582,7 @@ public static partial class StarterPacks
                 : Label($"{b}.kicker", "Kicker", "Part one", center ? 160 : 192, 320, center ? 1600 : 1536, 50, 28, look.Kicker, look.Accent, align,
                     tracking: look.KickerTracking, caps: true, steps: [.. kickIn, .. kickOut]);
             var rule = center
-                ? Block($"{b}.rule", "Rule", Elegant ? 900 : 880, 700, Elegant ? 120 : 160, RuleWeight, fill: AccentFill(), radius: 0, steps: [.. ruleIn, .. ruleOut])
+                ? Block($"{b}.rule", "Rule", Elegant ? 900 : 880, pack.IsHouseLook() ? 628 : 700, Elegant ? 120 : 160, RuleWeight, fill: AccentFill(), radius: 0, steps: [.. ruleIn, .. ruleOut])
                 : Block($"{b}.rule", "Rule", 192, 690, 96, 4, color: look.Accent, radius: 2, steps: [.. ruleIn, .. ruleOut]);
             return FullSlide("section", "Section Title", [title, kicker, rule], Ids(kickIn, titleIn, ruleIn, titleOut, kickOut, ruleOut));
         }
@@ -648,7 +648,7 @@ public static partial class StarterPacks
                 StarterPack.Broadcast => ("Poppins-Bold", 84.0, 1.1),
                 StarterPack.ModernSerif => ("DMSerifDisplay-Regular", 96.0, 1.06),
                 StarterPack.Covenant => ("Montserrat-SemiBold", 84.0, 1.16),
-                StarterPack.Anthem => ("Montserrat-Black", 100.0, 1.06),
+                StarterPack.Anthem => ("Montserrat-Black", 100.0, 1.1),
                 _ => ("Poppins-SemiBold", 80.0, 1.15),
             };
             var text = Label($"{b}.text", "Point", "Faith is not the absence of fear — it is trust that outlasts it.",
@@ -821,7 +821,7 @@ public static partial class StarterPacks
                     var barIn = RuleIn($"{b}.bar.in", AnimationTrigger.WithPrevious, 0.15, AnimationEdge.Left, 0.45);
                     var barOut = RuleOut($"{b}.bar.out");
                     objects.Add(Label($"{b}.text", "Lyrics", SampleLyrics, 160, 826, 1600, 180, 52, "Montserrat-ExtraBold", align: TextHorizontalAlignment.Center,
-                        tracking: 1, caps: true, lineHeight: 1.06, shrink: true, page: true, shadow: TextShadow(22, 3), steps: [.. textIn, .. textOut]));
+                        tracking: 1, caps: true, lineHeight: 1.12, shrink: true, page: true, shadow: TextShadow(22, 3), steps: [.. textIn, .. textOut]));
                     objects.Insert(0, Block($"{b}.band", "Band", 0, 540, 1920, 540, fill: Floor(), radius: 0, steps: [.. bandIn, .. bandOut]));
                     objects.Insert(1, Block($"{b}.bar", "Accent Bar", 880, 800, 160, 8, fill: AccentFill(), radius: 0, steps: [.. barIn, .. barOut]));
                     order = Ids(bandIn, barIn, textIn, textOut, bandOut, barOut);
@@ -925,10 +925,10 @@ public static partial class StarterPacks
                     objects =
                     [
                         Block($"{b}.floor", "Floor", 0, 640, 1920, 440, fill: Floor(), radius: 0, steps: [.. floorIn, .. floorOut]),
-                        Block($"{b}.rule", "Accent", 192, Arena ? 832 : 968, Arena ? 72 : 240, Arena ? 6 : 1.5, color: look.Accent, radius: 0, steps: [.. ruleIn, .. ruleOut]),
-                        Label($"{b}.name", "Name", "Full Name", 192, 846, 1200, 86, Arena ? 68 : Covenant ? 62 : 70, Arena ? "Montserrat-Black" : Covenant ? "Montserrat-SemiBold" : "DMSerifDisplay-Regular",
+                        Block($"{b}.rule", "Accent", 192, Arena ? 832 : Covenant ? 984 : 968, Arena ? 72 : 240, Arena ? 6 : 1.5, color: look.Accent, radius: 0, steps: [.. ruleIn, .. ruleOut]),
+                        Label($"{b}.name", "Name", "Full Name", 192, Covenant ? 836 : 846, 1200, 86, Arena ? 68 : Covenant ? 62 : 70, Arena ? "Montserrat-Black" : Covenant ? "Montserrat-SemiBold" : "DMSerifDisplay-Regular",
                             caps: Arena, tracking: Arena ? 1 : 0, shrink: true, page: true, shadow: TextShadow(20, 3), steps: [.. nameIn, .. nameOut]),
-                        Label($"{b}.title", "Title", "Title or role", 192, Arena ? 926 : 918, 1200, 44, Arena ? 26 : 24, look.Kicker, look.Accent,
+                        Label($"{b}.title", "Title", "Title or role", 192, Arena ? 926 : Covenant ? 930 : 918, 1200, 44, Arena ? 26 : 24, look.Kicker, look.Accent,
                             tracking: look.KickerTracking - 2, caps: true, shadow: TextShadow(14, 2), steps: [.. titleIn, .. titleOut]),
                     ];
                     order = Ids(floorIn, ruleIn, nameIn, titleIn, nameOut, titleOut, ruleOut, floorOut);
@@ -1378,7 +1378,7 @@ public static partial class StarterPacks
             var camIn = Covenant ? FadeIn($"{b}.camera.in", duration: 0.9) : PopIn($"{b}.camera.in", AnimationTrigger.WithPrevious, null, 0.92);
             var camOut = Covenant ? FadeOut($"{b}.camera.out", AnimationTrigger.AfterPrevious, -0.1, 0.6) : PopOut($"{b}.camera.out", AnimationTrigger.AfterPrevious, -0.1);
             var capIn = TextIn($"{b}.caption.in", AnimationTrigger.AfterPrevious, -0.3, rise: 10);
-            var capOut = FadeOut($"{b}.caption.out", AnimationTrigger.OnClick);
+            var capOut = FadeOut($"{b}.caption.out", AnimationTrigger.OnDismiss);
             return new Overlay
             {
                 Id = b, Name = "Camera Box",

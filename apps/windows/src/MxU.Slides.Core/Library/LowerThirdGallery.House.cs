@@ -135,7 +135,7 @@ public static partial class LowerThirdGallery
                 [Out.Wipe(AnimationEdge.Left, 0, 0.4)]);
             c.Add(c.Text("name", "Name", "Pastor Ade Johnson", 192, 856, 1300, 82, 60, SemiBold, HouseInk.Ivory, shadow: true),
                 [Settle(14, 1.1, AnimationTrigger.AfterPrevious, -0.6)], [Out.Fade(0.5)]);
-            c.Add(c.Text("title", "Title", "Lead Pastor", 192, 940, 1300, 36, 21, SemiBold, HouseInk.Gold, caps: true, tracking: 8, shadow: true),
+            c.Add(c.Text("title", "Title", "Lead Pastor", 192, 940, 1300, 36, 23, SemiBold, HouseInk.Gold, caps: true, tracking: 8, shadow: true),
                 [Settle(10, 0.9, AnimationTrigger.WithPrevious, 0.25)], [Out.Fade(0.4)]);
         }
 
@@ -160,16 +160,16 @@ public static partial class LowerThirdGallery
                 [Settle(12, 1.3, AnimationTrigger.AfterPrevious, -0.6)], [Out.Fade(0.6)]);
             c.Add(c.Box("rule", 930, 938, 60, 1.5, Composer.Solid(HouseInk.Gold)), [In.Wipe(AnimationEdge.Right, 0, 0.8, AnimationTrigger.AfterPrevious, -0.6)],
                 [Out.Wipe(AnimationEdge.Left, 0, 0.3)]);
-            c.Add(c.Text("ref", "Reference", "Matthew 11:28", 260, 950, 1400, 34, 20, SemiBold, HouseInk.Gold, TextHorizontalAlignment.Center,
+            c.Add(c.Text("ref", "Reference", "Matthew 11:28", 260, 950, 1400, 34, 22, SemiBold, HouseInk.Gold, TextHorizontalAlignment.Center,
                     caps: true, tracking: 8, shadow: true),
                 [Settle(8, 0.9, AnimationTrigger.WithPrevious, 0.1)], [Out.Fade(0.4)]);
         }
 
         public static void ScriptureAnthem(Composer c)
         {
-            c.Add(c.Box("plate", 150, 772, 1620, 198, DarkPlate, shadow: PlateShadow), [WipeOn(duration: 0.5)], [WipeOff()]);
-            c.Add(c.Box("bar", 150, 772, 12, 198, Bar(90)), [WipeOn(AnimationEdge.Top, 0.35, AnimationTrigger.WithPrevious, 0.1)], [Out.Wipe(AnimationEdge.Top, 0, 0.3)]);
-            c.Add(c.Text("verse", "Verse", "Come to me, all who labor and are heavy laden, and I will give you rest.", 200, 792, 1540, 112, 36, Bold,
+            c.Add(c.Box("plate", 150, 800, 1620, 170, DarkPlate, shadow: PlateShadow), [WipeOn(duration: 0.5)], [WipeOff()]);
+            c.Add(c.Box("bar", 150, 800, 12, 170, Bar(90)), [WipeOn(AnimationEdge.Top, 0.35, AnimationTrigger.WithPrevious, 0.1)], [Out.Wipe(AnimationEdge.Top, 0, 0.3)]);
+            c.Add(c.Text("verse", "Verse", "Come to me, all who labor and are heavy laden, and I will give you rest.", 200, 818, 1220, 96, 36, Bold,
                     lineHeight: 1.14, valign: TextVerticalAlignment.Top, page: true),
                 [In.Rise(22, 0.6, AnimationTrigger.AfterPrevious, -0.25)], [Out.Fade(0.3)]);
             c.Add(c.Box("tag", 1440, 912, 330, 58, Bar()), [WipeOn(AnimationEdge.Right, 0.35, AnimationTrigger.AfterPrevious, -0.3)], [Out.Wipe(AnimationEdge.Right, 0, 0.3)]);
@@ -182,7 +182,7 @@ public static partial class LowerThirdGallery
         public static void PointCovenant(Composer c)
         {
             c.Add(WarmFloor(c, "floor", 640), [In.Fade(0.9)], [Out.Fade(0.7, AnimationTrigger.AfterPrevious, -0.2)]);
-            c.Add(c.Text("kicker", "Kicker", "Point 1", 192, 800, 800, 32, 20, SemiBold, HouseInk.Gold, caps: true, tracking: 9, shrink: false, shadow: true),
+            c.Add(c.Text("kicker", "Kicker", "Point 1", 192, 798, 800, 34, 22, SemiBold, HouseInk.Gold, caps: true, tracking: 9, shrink: false, shadow: true),
                 [Settle(8, 0.9, AnimationTrigger.WithPrevious, 0.2)], [Out.Fade(0.4)]);
             c.Add(c.Box("rule", 192, 840, 64, 1.5, Composer.Solid(HouseInk.Gold)), [In.Wipe(AnimationEdge.Left, 0, 0.7, AnimationTrigger.WithPrevious, 0.3)],
                 [Out.Wipe(AnimationEdge.Left, 0, 0.3)]);
@@ -208,14 +208,14 @@ public static partial class LowerThirdGallery
             c.Add(WarmFloor(c, "floor", 700, 0.8), [In.Fade(0.9)], [Out.Fade(0.6, AnimationTrigger.AfterPrevious, -0.2)]);
             c.Add(c.Text("song", "Song Title", "Amazing Grace (My Chains Are Gone)", 260, 846, 1400, 50, 34, SemiBold, HouseInk.Ivory, TextHorizontalAlignment.Center, shadow: true),
                 [Settle(10, 1.0, AnimationTrigger.AfterPrevious, -0.5)], [Out.Fade(0.4)]);
-            c.Add(c.Text("writers", "Writers", "John Newton · Chris Tomlin · Louie Giglio", 260, 898, 1400, 30, 19, Regular, HouseInk.IvorySoft,
+            c.Add(c.Text("writers", "Writers", "John Newton · Chris Tomlin · Louie Giglio", 260, 898, 1400, 30, 22, Regular, HouseInk.IvorySoft,
                     TextHorizontalAlignment.Center, tracking: 1.5, shadow: true),
                 [Settle(8, 0.9, AnimationTrigger.WithPrevious, 0.15)], [Out.Fade(0.4)]);
-            c.Add(c.Text("ccli", "CCLI Song", "CCLI Song # 4768151", 540, 942, 396, 26, 15, SemiBold, HouseInk.Gold, TextHorizontalAlignment.Right,
+            c.Add(c.Text("ccli", "CCLI Song", "CCLI Song # 4768151", 540, 940, 396, 28, 17, SemiBold, HouseInk.Gold, TextHorizontalAlignment.Right,
                     caps: true, tracking: 3, shadow: true),
                 [In.Fade(0.6, AnimationTrigger.WithPrevious, 0.2)], [Out.Fade(0.3)]);
             c.Add(c.Box("dot", 957, 952, 6, 6, Composer.Solid(HouseInk.Gold), ellipse: true), [In.Fade(0.6, AnimationTrigger.WithPrevious, 0.05)], [Out.Fade(0.3)]);
-            c.Add(c.Text("licence", "CCLI Licence", "CCLI License # 11223344", 984, 942, 396, 26, 15, SemiBold, HouseInk.Gold, caps: true, tracking: 3, shadow: true),
+            c.Add(c.Text("licence", "CCLI Licence", "CCLI License # 11223344", 984, 940, 396, 28, 17, SemiBold, HouseInk.Gold, caps: true, tracking: 3, shadow: true),
                 [In.Fade(0.6, AnimationTrigger.WithPrevious, 0.05)], [Out.Fade(0.3)]);
         }
 
@@ -225,7 +225,7 @@ public static partial class LowerThirdGallery
             c.Add(c.Box("edge", 150, 832, 10, 138, Bar(90)), [WipeOn(AnimationEdge.Top, 0.3, AnimationTrigger.WithPrevious, 0.1)], [Out.Wipe(AnimationEdge.Top, 0, 0.3)]);
             c.Add(c.Text("song", "Song Title", "Amazing Grace (My Chains Are Gone)", 190, 846, 810, 42, 28, ExtraBold, caps: true, tracking: 0.5),
                 [In.Rise(18, 0.5, AnimationTrigger.AfterPrevious, -0.25)], [Out.Fade(0.25)]);
-            c.Add(c.Text("writers", "Writers", "Words and music by John Newton, Chris Tomlin, Louie Giglio", 190, 888, 810, 30, 18, SemiBold, "#FFFFFFC7"),
+            c.Add(c.Text("writers", "Writers", "Words and music by John Newton, Chris Tomlin, Louie Giglio", 190, 888, 810, 30, 19, SemiBold, "#FFFFFFC7"),
                 [In.Rise(12, 0.45, AnimationTrigger.WithPrevious, 0.1)], [Out.Fade(0.25)]);
             c.Add(c.Text("ccli", "CCLI Song", "CCLI Song # 4768151", 190, 928, 380, 28, 15, ExtraBold, HouseInk.Sky, caps: true, tracking: 2),
                 [In.Fade(0.4, AnimationTrigger.WithPrevious, 0.1)], [Out.Fade(0.2)]);
@@ -238,7 +238,7 @@ public static partial class LowerThirdGallery
         public static void SocialCovenant(Composer c)
         {
             c.Add(WarmFloor(c, "floor", 680), [In.Fade(0.9)], [Out.Fade(0.6, AnimationTrigger.AfterPrevious, -0.2)]);
-            c.Add(c.Text("kicker", "Kicker", "Follow along", 192, 846, 800, 30, 19, SemiBold, HouseInk.Gold, caps: true, tracking: 9, shrink: false, shadow: true),
+            c.Add(c.Text("kicker", "Kicker", "Follow along", 192, 846, 800, 30, 22, SemiBold, HouseInk.Gold, caps: true, tracking: 9, shrink: false, shadow: true),
                 [Settle(8, 0.9, AnimationTrigger.WithPrevious, 0.2)], [Out.Fade(0.4)]);
             c.Add(c.Text("handle", "Handle", "@gracechurch", 192, 878, 1000, 64, 46, SemiBold, HouseInk.Ivory, shadow: true),
                 [Settle(12, 1.1, AnimationTrigger.AfterPrevious, -0.5)], [Out.Fade(0.4)]);
@@ -248,7 +248,7 @@ public static partial class LowerThirdGallery
                 c.Add(c.Icon(part, x, 954, 34, glyph, HouseInk.Gold), [In.Fade(0.6, AnimationTrigger.AfterPrevious, part == "camera" ? -0.4 : -0.45)], [Out.Fade(0.3)]);
                 x += 48;
             }
-            c.Add(c.Text("site", "Website", "gracechurch.org", 350, 954, 700, 34, 20, Regular, HouseInk.IvorySoft, tracking: 1, shadow: true),
+            c.Add(c.Text("site", "Website", "gracechurch.org", 350, 954, 700, 34, 22, Regular, HouseInk.IvorySoft, tracking: 1, shadow: true),
                 [In.Fade(0.6, AnimationTrigger.WithPrevious, 0.05)], [Out.Fade(0.3)]);
         }
 
@@ -259,7 +259,7 @@ public static partial class LowerThirdGallery
                 [Out.Fade(0.25)]);
             c.Add(c.Icon("heart", 178, 890, 52, Glyphs.Heart, HouseInk.OnAccent),
                 [In.Step(StepAnimation.Scale, 0.35, AnimationTrigger.AfterPrevious, -0.1, fade: true, fromScale: 0.3), In.Pulse(1.15, 0.5, AnimationTrigger.AfterPrevious, 0)], [Out.Fade(0.2)]);
-            c.Add(c.Text("kicker", "Kicker", "Follow us", 286, 874, 740, 28, 17, ExtraBold, HouseInk.Sky, caps: true, tracking: 6, shrink: false),
+            c.Add(c.Text("kicker", "Kicker", "Follow us", 286, 872, 740, 28, 19, ExtraBold, HouseInk.Sky, caps: true, tracking: 6, shrink: false),
                 [In.Fade(0.3, AnimationTrigger.WithPrevious, -0.2)], [Out.Fade(0.2)]);
             c.Add(c.Text("handle", "Handle", "@gracechurch", 286, 900, 740, 58, 40, Black),
                 [In.Slide(-30, 0.45, AnimationTrigger.WithPrevious, 0.05)], [Out.Fade(0.25)]);
@@ -270,7 +270,7 @@ public static partial class LowerThirdGallery
         public static void GivingCovenant(Composer c)
         {
             c.Add(WarmFloor(c, "floor", 640), [In.Fade(0.9)], [Out.Fade(0.6, AnimationTrigger.AfterPrevious, -0.2)]);
-            c.Add(c.Text("kicker", "Kicker", "Generosity", 192, 806, 800, 30, 19, SemiBold, HouseInk.Gold, caps: true, tracking: 9, shrink: false, shadow: true),
+            c.Add(c.Text("kicker", "Kicker", "Generosity", 192, 806, 800, 30, 22, SemiBold, HouseInk.Gold, caps: true, tracking: 9, shrink: false, shadow: true),
                 [Settle(8, 0.9, AnimationTrigger.WithPrevious, 0.2)], [Out.Fade(0.4)]);
             c.Add(c.Box("rule", 192, 846, 64, 1.5, Composer.Solid(HouseInk.Gold)), [In.Wipe(AnimationEdge.Left, 0, 0.7, AnimationTrigger.WithPrevious, 0.3)],
                 [Out.Wipe(AnimationEdge.Left, 0, 0.3)]);
@@ -284,7 +284,7 @@ public static partial class LowerThirdGallery
         {
             c.Add(c.Box("plate", 150, 820, 1110, 150, DarkPlate, shadow: PlateShadow), [WipeOn(duration: 0.5)], [WipeOff()]);
             c.Add(c.Box("edge", 150, 820, 12, 150, Bar(90)), [WipeOn(AnimationEdge.Top, 0.3, AnimationTrigger.WithPrevious, 0.1)], [Out.Wipe(AnimationEdge.Top, 0, 0.3)]);
-            c.Add(c.Text("kicker", "Kicker", "Generosity", 196, 838, 700, 30, 18, ExtraBold, HouseInk.Sky, caps: true, tracking: 6, shrink: false),
+            c.Add(c.Text("kicker", "Kicker", "Generosity", 196, 836, 700, 30, 20, ExtraBold, HouseInk.Sky, caps: true, tracking: 6, shrink: false),
                 [In.Fade(0.35, AnimationTrigger.AfterPrevious, -0.25)], [Out.Fade(0.2)]);
             c.AddKinetic(c.Text("head", "Heading", "Give online", 196, 868, 700, 70, 54, Black, caps: true), KineticSplit.Words, 0.08,
                 [In.Rise(30, 0.5, AnimationTrigger.WithPrevious, 0.05)], [Out.Fade(0.25)]);
@@ -299,7 +299,7 @@ public static partial class LowerThirdGallery
         public static void AnnouncementCovenant(Composer c)
         {
             c.Add(WarmFloor(c, "floor", 600, 0.88), [In.Fade(0.9)], [Out.Fade(0.6, AnimationTrigger.AfterPrevious, -0.2)]);
-            c.Add(c.Text("kicker", "Kicker", "This week", 192, 790, 800, 30, 19, SemiBold, HouseInk.Gold, caps: true, tracking: 9, shrink: false, shadow: true),
+            c.Add(c.Text("kicker", "Kicker", "This week", 192, 790, 800, 30, 22, SemiBold, HouseInk.Gold, caps: true, tracking: 9, shrink: false, shadow: true),
                 [Settle(8, 0.9, AnimationTrigger.WithPrevious, 0.2)], [Out.Fade(0.4)]);
             c.Add(c.Text("head", "Headline", "Serve Day is coming", 192, 826, 1400, 76, 56, SemiBold, HouseInk.Ivory, shadow: true),
                 [Settle(12, 1.1, AnimationTrigger.AfterPrevious, -0.55)], [Out.Fade(0.4)]);
@@ -333,7 +333,7 @@ public static partial class LowerThirdGallery
                 KineticSplit.Words, 0.32, [In.Focus(18, 1.3, AnimationTrigger.AfterPrevious, -0.6)], [Out.Unfocus(12, 0.7)]);
             c.Add(c.Box("rule", 900, 920, 120, 1.5, Composer.Solid(HouseInk.Gold)), [In.Wipe(AnimationEdge.Right, 0, 0.9, AnimationTrigger.AfterPrevious, -0.7)],
                 [Out.Wipe(AnimationEdge.Left, 0, 0.4)]);
-            c.Add(c.Text("detail", "Details", "Prayer team available at the front", 260, 936, 1400, 34, 19, SemiBold, HouseInk.Gold, TextHorizontalAlignment.Center,
+            c.Add(c.Text("detail", "Details", "Prayer team available at the front", 260, 936, 1400, 34, 22, SemiBold, HouseInk.Gold, TextHorizontalAlignment.Center,
                     caps: true, tracking: 8, shadow: true),
                 [Settle(8, 1.0, AnimationTrigger.WithPrevious, 0.2)], [Out.Fade(0.4)]);
         }
@@ -363,11 +363,11 @@ public static partial class LowerThirdGallery
                 [Settle(14, 1.1, AnimationTrigger.AfterPrevious, -0.4),
                  In.Step(StepAnimation.Color, 1.0, AnimationTrigger.WithPrevious, 0.6, AnimationRamp.Both, kind: AnimationKind.Emphasis, color: HouseInk.WarmGlow)],
                 [Out.Fade(0.5)]);
-            c.Add(c.Icon("spark.left", 772, 946, 22, Glyphs.Sparkle, HouseInk.Gold), [In.Step(StepAnimation.Scale, 0.6, AnimationTrigger.AfterPrevious, -0.4, fade: true, fromScale: 0.2)],
+            c.Add(c.Icon("spark.left", 752, 946, 22, Glyphs.Sparkle, HouseInk.Gold), [In.Step(StepAnimation.Scale, 0.6, AnimationTrigger.AfterPrevious, -0.4, fade: true, fromScale: 0.2)],
                 [Out.Fade(0.3)]);
-            c.Add(c.Icon("spark.right", 1126, 946, 22, Glyphs.Sparkle, HouseInk.Gold), [In.Step(StepAnimation.Scale, 0.6, AnimationTrigger.WithPrevious, 0.08, fade: true, fromScale: 0.2)],
+            c.Add(c.Icon("spark.right", 1146, 946, 22, Glyphs.Sparkle, HouseInk.Gold), [In.Step(StepAnimation.Scale, 0.6, AnimationTrigger.WithPrevious, 0.08, fade: true, fromScale: 0.2)],
                 [Out.Fade(0.3)]);
-            c.Add(c.Text("date", "Date", "25 October 2026", 800, 940, 320, 34, 18, SemiBold, HouseInk.Gold, TextHorizontalAlignment.Center, caps: true, tracking: 6,
+            c.Add(c.Text("date", "Date", "25 October 2026", 780, 940, 360, 34, 20, SemiBold, HouseInk.Gold, TextHorizontalAlignment.Center, caps: true, tracking: 6,
                     shadow: true, shrink: false),
                 [In.Fade(0.7, AnimationTrigger.WithPrevious, 0)], [Out.Fade(0.3)]);
         }
@@ -379,7 +379,7 @@ public static partial class LowerThirdGallery
             c.Add(c.Icon("spark", 186, 840, 44, Glyphs.Sparkle, HouseInk.Sky),
                 [In.Step(StepAnimation.Scale, 0.5, AnimationTrigger.AfterPrevious, -0.3, fade: true, fromScale: 0.2), In.Pulse(1.2, 0.6, AnimationTrigger.AfterPrevious, 0.05)],
                 [Out.Fade(0.25)]);
-            c.Add(c.Text("kicker", "Kicker", "Congratulations", 252, 824, 750, 28, 17, ExtraBold, HouseInk.Sky, caps: true, tracking: 6, shrink: false),
+            c.Add(c.Text("kicker", "Kicker", "Congratulations", 252, 822, 750, 28, 19, ExtraBold, HouseInk.Sky, caps: true, tracking: 6, shrink: false),
                 [In.Fade(0.4, AnimationTrigger.WithPrevious, -0.4)], [Out.Fade(0.25)]);
             c.AddKinetic(c.Text("name", "Name", "Sarah & James", 252, 854, 750, 66, 48, Black, caps: true, tracking: 0.5), KineticSplit.Words, 0.09,
                 [In.Rise(24, 0.5, AnimationTrigger.WithPrevious, 0.05)], [Out.Fade(0.25)]);
@@ -489,7 +489,7 @@ public static partial class LowerThirdGallery
         {
             c.Add(c.Box("card", 1440, 830, 330, 140, DarkPlate, shadow: PlateShadow), [In.Grow(0.94, 0.45)], [Out.Shrink(0.95, 0.35, AnimationTrigger.AfterPrevious, -0.15)]);
             c.Add(c.Box("bar", 1440, 830, 330, 6, Bar()), [In.Wipe(AnimationEdge.Left, 0, 0.45, AnimationTrigger.WithPrevious, 0.1)], [Out.Fade(0.2)]);
-            c.Add(c.Text("kicker", "Kicker", "Service starts in", 1440, 846, 330, 28, 15, ExtraBold, HouseInk.Sky, TextHorizontalAlignment.Center,
+            c.Add(c.Text("kicker", "Kicker", "Service starts in", 1440, 844, 330, 28, 16, ExtraBold, HouseInk.Sky, TextHorizontalAlignment.Center,
                     caps: true, tracking: 4, shrink: false),
                 [In.Fade(0.4, AnimationTrigger.AfterPrevious, -0.3)], [Out.Fade(0.2)]);
             c.Add(c.Text("timer", "Countdown", "04:59", 1440, 872, 330, 90, 82, Fonts.Digits, align: TextHorizontalAlignment.Center, tracking: 3, link: Timer, shrink: false),
