@@ -1180,6 +1180,25 @@ At church on 28 November, typing in the app went wrong: letters arrived late, an
 
 **The rule to keep:** never ask Windows, the disk or the network for something on the UI thread while a window opens. Ask on another thread, show what you know, and fill in the rest when the answer comes.
 
+## 65. The house looks: Covenant and Anthem (Phase 16)
+
+Church members said the app looked "basic, like OpenLP". Phase 16 adds two looks made for this church, styles to match in the lower-thirds gallery, and designs that put a live camera on a slide. The guide, with the colours, fonts and picture names, is [phase16/looks.md](phase16/looks.md).
+
+- **Covenant** (`pack.covenant.theme`) is for hymns and scripture: warm ivory words in Montserrat Regular, muted gold hairlines and small capitals, generous spacing, a soft shade behind full-screen lyrics, and slow motion (each line dissolves in over 1.3 seconds, drifting up a little).
+- **Anthem** (`pack.anthem.theme`) is for contemporary songs and announcements: big white capitals in Montserrat Black, sky-to-violet colour bars, dark plates that wipe on crisply, and each line lifting in quickly after the one before.
+
+**How a look is built.** A theme is a list of *designs* (slides with placeholder text boxes). `StarterPacks.Worship.cs` builds every worship look from one recipe. `WorshipLookOf` is a table of each look's fonts, colours, sizes and motion; each design method (`LyricsSlide`, `VerseLowerThird`, `NamePlate`…) reads that table and switches on the look only where the layout really differs. Two helpers keep that short: `Elegant` (Modern Serif and Covenant: hairlines, square buttons) and `Loud` (Arena and Anthem: capitals, thick bars). The new looks are two more rows in that table and a few more cases, not a new builder, which is why they have every design the older looks have.
+
+**Why only Montserrat for words.** The fonts that ship with the app were checked letter by letter: only Montserrat has Yoruba's under-dotted letters (ẹ ọ ṣ). When a font lacks a letter, Windows borrows it from another font, so a Yoruba word in DM Serif Display would have a Segoe UI letter in the middle. So every word anyone types in these two looks is Montserrat; DM Serif Display is only Covenant's gold quotation mark, and Bebas Neue only the countdown's digits. Yoruba also stacks marks above and below the same line, so the builder never sets these looks' lines closer than 1.04 apart, and a test measures the real ink of a Yoruba lyric line by line (`HouseLooksYorubaTests`).
+
+**Camera designs.** A camera on a slide is just a shape whose fill is a live input (section 56 shows how such fills are drawn). The three camera designs (picture in picture, camera beside the words, camera full screen under a lower third) are made with "a camera, not chosen yet", which draws the striped placeholder; you pick the church's camera for the box once in the theme editor. Each look also has a **Camera Box** overlay. On a key feed (section 62) the full-screen camera is a background and is left out, so only the lower third reaches the switcher.
+
+**Reaching existing libraries.** `StarterPack` is Windows' own list, so the two looks were added at its end. At start-up `LibrarySeeder.RefreshStarterPacks` saves any starter theme a library is missing, so an existing library gains both looks and their overlays at the next launch, and nothing anyone edited is touched.
+
+**The gallery** (`LowerThirdGallery.House.cs`) has a Covenant and an Anthem design for each of its 13 categories, made the same way as the older ones: a `Composer` adds each object with its In and Out steps, and works out the play order. Full-screen titles shade a band behind their words rather than the whole picture, so a key feed's camera isn't dimmed all over.
+
+**Tests.** `HouseLookTests` (Core) checks the ids never change, every design is present, every typed word is Montserrat, nothing sits off the canvas or covers it, and an older library gains the looks. The self-test (section `Looks`, `SelfTest.HouseLooks.cs`) saves pictures `66-house-…` (English and Yoruba, over a busy photo and over black), `67-camera-…` and `68-keyfeed-…`, and `63-gallery-…` for every gallery design.
+
 ## Things to try, to learn by doing
 
 1. **Add a section name.** Make "Spontaneous" a recognised label. In `Lyrics/Reflow.cs`, add it to the list of names just above `LabelPattern`, then add a test in `ReflowTests.cs` and run `dotnet test`.

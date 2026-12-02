@@ -26,6 +26,7 @@ public sealed partial class SelfTest
             await BundledFontsCheck();
             var (worship, camera) = await LooksBackdrops();
             await WorshipLooksCheck(worship, camera);
+            await HouseLooksCheck(worship, camera);
             await CountdownCheck(worship);
             await GalleryDesignsCheck(worship, camera);
             var added = await GalleryWindowCheck(camera);
