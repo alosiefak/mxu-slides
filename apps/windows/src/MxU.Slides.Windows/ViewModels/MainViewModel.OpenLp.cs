@@ -12,13 +12,18 @@ namespace MxU.Slides.Windows.ViewModels;
 public sealed partial class MainViewModel
 {
     /// <summary>
-    /// Imports songs and custom slides from an OpenLP <c>.sqlite</c> file, data folder or zip.
+    /// Imports songs and custom slides from an OpenLP <c>.sqlite</c> file, data folder or zip, or
+    /// OpenLyrics song files (<c>.xml</c>, OpenLP's export format), a folder of them or a zip.
     /// Returns what happened (the window shows it), or null when nothing could be read at all,
     /// in which case <see cref="Problem"/> says why. Songs already in the library are left out, so
     /// running it twice is safe. Like the ProPresenter import, it is not one undo step: imported
     /// songs can be deleted from the library (they go to its Trash).
     /// </summary>
-    public async Task<OpenLpImportResult?> ImportOpenLpAsync(string path, IProgress<OpenLpImportProgress>? progress = null)
+    public Task<OpenLpImportResult?> ImportOpenLpAsync(string path, IProgress<OpenLpImportProgress>? progress = null) =>
+        ImportOpenLpAsync([path], progress);
+
+    /// <summary>The same, from several files and folders together (picked or dropped at once): one import, one summary.</summary>
+    public async Task<OpenLpImportResult?> ImportOpenLpAsync(IReadOnlyList<string> paths, IProgress<OpenLpImportProgress>? progress = null)
     {
         if (IsImporting) return null;
         FlushPendingSave();
@@ -33,7 +38,7 @@ public sealed partial class MainViewModel
         try
         {
             var importer = new OpenLpImporter(Library) { ThemeId = Settings.DefaultThemeId, LinesPerSlide = Settings.LinesPerSlide };
-            var result = await importer.ImportAsync(path, reports);
+            var result = await importer.ImportAsync(paths, reports);
             foreach (var warning in result.Warnings) Log.Info($"OpenLP import: {warning}");
             RefreshLibrary();
             // Open the first song that came in, so there is something to look at straight away.

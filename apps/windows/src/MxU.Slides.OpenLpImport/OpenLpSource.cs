@@ -5,10 +5,17 @@ namespace MxU.Slides.OpenLpImport;
 /// <summary>What the operator pointed at is not something this importer can read. The message is shown as it is.</summary>
 public sealed class OpenLpImportException(string message) : IOException(message);
 
+/// <summary>One OpenLyrics song file found: where to read it, and the name to call it by in warnings.</summary>
+internal sealed record OpenLyricsFile(string Path, string Name);
+
 /// <summary>
 /// Finds OpenLP's database files in whatever the operator chose (a <c>.sqlite</c> file, OpenLP's
 /// data folder, or a zip of either) and makes <b>working copies</b> of them in a fresh temp
 /// folder. Everything after this reads the copies only.
+///
+/// It also finds <b>OpenLyrics</b> song files (<c>.xml</c>, OpenLP's export format): picked one by
+/// one, anywhere inside a chosen folder, or inside a zip. They are only ever read, so they are not
+/// copied; the ones inside a zip are unpacked into the temp folder.
 ///
 /// Why copy? Opening a database can make SQLite tidy it up (finish a half-written change, add a
 /// journal file beside it). Years of a church's songs are in that file, so the importer never
@@ -28,21 +35,32 @@ internal sealed class OpenLpSource : IDisposable
     /// <summary>Working copies of the database files found, best guess first.</summary>
     public List<string> Databases { get; } = [];
 
+    /// <summary>OpenLyrics files found (<c>.xml</c>), in a steady order.</summary>
+    public List<OpenLyricsFile> SongFiles { get; } = [];
+
     /// <summary>Things worth telling the operator (a second songs.sqlite that was left alone, say).</summary>
     public List<string> Notes { get; } = [];
 
-    public static OpenLpSource Open(string path)
+    public static OpenLpSource Open(string path) => Open([path]);
+
+    /// <summary>Gathers from several files and folders at once (the operator may pick or drop many).</summary>
+    public static OpenLpSource Open(IReadOnlyList<string> paths)
     {
         var source = new OpenLpSource(Path.Combine(Path.GetTempPath(), "mxu-openlp-" + Guid.NewGuid().ToString("N")));
         Directory.CreateDirectory(source.workFolder);
         try
         {
-            if (Directory.Exists(path)) source.AddFolder(path);
-            else if (!File.Exists(path)) throw new OpenLpImportException($"\"{path}\" was not found.");
-            else if (IsZip(path)) source.AddZip(path);
-            else source.Copy(path);
-            if (source.Databases.Count == 0)
-                throw new OpenLpImportException("No OpenLP songs were found there. Look for a file called songs.sqlite: in OpenLP, Tools › Open Data Folder shows where it is.");
+            foreach (var path in paths)
+            {
+                if (Directory.Exists(path)) source.AddFolder(path);
+                else if (!File.Exists(path)) throw new OpenLpImportException($"\"{path}\" was not found.");
+                else if (IsZip(path)) source.AddZip(path);
+                else if (IsSongFile(path)) source.SongFiles.Add(new OpenLyricsFile(path, Path.GetFileName(path)));
+                else source.Copy(path);
+            }
+            if (source.Databases.Count == 0 && source.SongFiles.Count == 0)
+                throw new OpenLpImportException("No OpenLP songs were found there. Look for a file called songs.sqlite (in OpenLP, Tools › Open Data Folder shows where it is), "
+                    + "or for OpenLyrics song files ending in .xml.");
             return source;
         }
         catch
@@ -63,6 +81,9 @@ internal sealed class OpenLpSource : IDisposable
             // A leftover temp folder is harmless.
         }
     }
+
+    /// <summary>An OpenLyrics song file is told by its name: OpenLP exports each song as <c>Title (Author).xml</c>.</summary>
+    internal static bool IsSongFile(string path) => Path.GetExtension(path).Equals(".xml", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A zip starts with the letters "PK", whatever the file is called.</summary>
     private static bool IsZip(string path)
@@ -100,6 +121,10 @@ internal sealed class OpenLpSource : IDisposable
             Copy(found[0]);
             foreach (var other in found.Skip(1)) Notes.Add($"Another {name} was found and left alone: {other}");
         }
+        // Song files can be anywhere below (a folder of exports, sorted into subfolders), so every level is searched.
+        var everywhere = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
+        foreach (var file in Directory.EnumerateFiles(folder, "*.xml", everywhere).Order(StringComparer.OrdinalIgnoreCase))
+            SongFiles.Add(new OpenLyricsFile(file, Path.GetRelativePath(folder, file)));
     }
 
     /// <summary>
@@ -111,7 +136,8 @@ internal sealed class OpenLpSource : IDisposable
     /// </summary>
     private void AddZip(string zip)
     {
-        var unpacked = Path.Combine(workFolder, "zip");
+        // A folder per zip: the operator may pick several.
+        var unpacked = Path.Combine(workFolder, "zip-" + Guid.NewGuid().ToString("N")[..8]);
         var root = Path.GetFullPath(unpacked) + Path.DirectorySeparatorChar;
         Directory.CreateDirectory(unpacked);
         try
@@ -140,6 +166,15 @@ internal sealed class OpenLpSource : IDisposable
                 File.SetAttributes(target, FileAttributes.Normal);
                 Databases.Add(target);
                 foreach (var other in found.Skip(1)) Notes.Add($"Another {name} was found in the zip and left alone: {other.FullName}");
+            }
+            // OpenLyrics song files, unpacked under numbered names of our own (for the same reason).
+            var songs = Path.Combine(unpacked, "xml");
+            foreach (var entry in archive.Entries.Where(entry => entry.Name.Length > 0 && IsSongFile(entry.Name)).OrderBy(entry => entry.FullName, StringComparer.OrdinalIgnoreCase))
+            {
+                Directory.CreateDirectory(songs);
+                var target = Path.Combine(songs, $"{SongFiles.Count}.xml");
+                entry.ExtractToFile(target);
+                SongFiles.Add(new OpenLyricsFile(target, entry.FullName));
             }
         }
         catch (InvalidDataException)

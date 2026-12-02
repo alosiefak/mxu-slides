@@ -9,7 +9,8 @@ namespace MxU.Slides.Windows.Views;
 /// <summary>
 /// "Import from OpenLP…" (Phase 15). One small window that does the whole job in three stages:
 /// <list type="number">
-/// <item><b>choose</b>: find OpenLP on this PC, pick its data folder, or pick a songs.sqlite or zip brought from the church PC;</item>
+/// <item><b>choose</b>: find OpenLP on this PC, pick its data folder, or pick a songs.sqlite or zip brought from the church PC.
+/// OpenLyrics song files (.xml, OpenLP's export format) work the same way: pick them, pick their folder, or drop them on the window;</item>
 /// <item><b>working</b>: a progress bar while the songs come in (hundreds take a few seconds);</item>
 /// <item><b>summary</b>: how many came in, how many were already here, and a list of anything to check, with a Copy button.</item>
 /// </list>
@@ -43,8 +44,9 @@ internal sealed class OpenLpImportWindow : Window
         choose.Children.Add(Body("Songs and custom slides are copied into this PC's library. OpenLP's own files are only read, never changed. "
             + "Close OpenLP first if it is running on this PC. Songs already in the library are left out, so it is safe to run this again."));
         Choice("Find OpenLP on this PC", "Looks in the usual place, %APPDATA%\\openlp\\data.", FindOnThisPc);
-        Choice("Choose the OpenLP data folder…", "The folder that holds the songs and custom folders. In OpenLP: Tools › Open Data Folder.", ChooseFolder);
-        Choice("Choose a file…", "songs.sqlite or custom.sqlite, or a zip of the data folder brought from another PC.", ChooseFile);
+        Choice("Choose a folder…", "OpenLP's data folder (in OpenLP: Tools › Open Data Folder), or a folder of OpenLyrics song files (.xml). Folders inside it are searched too.", ChooseFolder);
+        Choice("Choose files…", "songs.sqlite or custom.sqlite, OpenLyrics song files (.xml, as OpenLP exports them), or a zip of any of these.", ChooseFile);
+        choose.Children.Add(EditorKit.Muted("Or drop OpenLP's database, song files or their folder on this window.", 11, 0));
         choose.Children.Add(problem);
 
         working.Children.Add(Heading("Importing from OpenLP…"));
@@ -59,6 +61,21 @@ internal sealed class OpenLpImportWindow : Window
         Content = new Border { Padding = new Thickness(20, 18, 20, 18), Child = root };
         // Closing in the middle would leave the import running with nowhere to show its result.
         Closing += (_, e) => e.Cancel = working.Visibility == Visibility.Visible;
+
+        // Files and folders dropped from Explorer start an import, while the window is asking for them.
+        AllowDrop = true;
+        DragOver += (_, e) =>
+        {
+            e.Effects = choose.Visibility == Visibility.Visible && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        };
+        Drop += (_, e) =>
+        {
+            if (choose.Visibility != Visibility.Visible || e.Data.GetData(DataFormats.FileDrop) is not string[] { Length: > 0 } dropped) return;
+            e.Handled = true;
+            // After the drop returns, so Explorer isn't kept waiting.
+            Dispatcher.BeginInvoke(() => _ = RunAsync(dropped));
+        };
     }
 
     private static TextBlock Heading(string text) => new()
@@ -100,7 +117,7 @@ internal sealed class OpenLpImportWindow : Window
     {
         var dialog = new Microsoft.Win32.OpenFolderDialog
         {
-            Title = "Choose the OpenLP data folder (the one holding songs and custom)",
+            Title = "Choose the OpenLP data folder, or a folder of OpenLyrics song files",
             InitialDirectory = OpenLpImporter.FindOnThisPc() ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
         };
         if (dialog.ShowDialog(this) == true) _ = RunAsync(dialog.FolderName);
@@ -110,21 +127,25 @@ internal sealed class OpenLpImportWindow : Window
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "Choose OpenLP's songs.sqlite, or a zip of its data folder",
-            Filter = "OpenLP data (*.sqlite, *.zip)|*.sqlite;*.zip|All files|*.*",
+            Title = "Choose OpenLP's songs.sqlite, OpenLyrics song files, or a zip",
+            Filter = "OpenLP database or song files (*.sqlite, *.xml, *.zip)|*.sqlite;*.xml;*.zip|All files|*.*",
+            Multiselect = true,
         };
-        if (dialog.ShowDialog(this) == true) _ = RunAsync(dialog.FileName);
+        if (dialog.ShowDialog(this) == true) _ = RunAsync(dialog.FileNames);
     }
 
     /// <summary>Runs the import from a file or folder and shows the summary (or, if it could not start, why).</summary>
-    internal async Task RunAsync(string path)
+    internal Task RunAsync(string path) => RunAsync([path]);
+
+    /// <summary>The same, from several files and folders: one import, one summary.</summary>
+    internal async Task RunAsync(IReadOnlyList<string> paths)
     {
         if (working.Visibility == Visibility.Visible) return;
         choose.Visibility = Visibility.Collapsed;
         summary.Visibility = Visibility.Collapsed;
         working.Visibility = Visibility.Visible;
         bar.IsIndeterminate = true;
-        status.Text = "Reading OpenLP's database…";
+        status.Text = "Reading OpenLP's songs…";
         // Called on the UI thread: the view model passes each report on from its own Progress.
         var progress = new InlineProgress(p =>
         {
@@ -134,7 +155,7 @@ internal sealed class OpenLpImportWindow : Window
             bar.Value = p.Completed;
             status.Text = p.Completed < p.Total ? $"{p.Completed + 1} of {p.Total}: {p.Phase}" : "Finishing…";
         });
-        Result = await model.ImportOpenLpAsync(path, progress);
+        Result = await model.ImportOpenLpAsync(paths, progress);
         working.Visibility = Visibility.Collapsed;
         if (Result is { } result)
         {

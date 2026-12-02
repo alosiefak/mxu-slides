@@ -93,22 +93,28 @@ public sealed class OpenLpImporter(LibraryStore library)
     public static string? FindOnThisPc(string? appData = null) => OpenLpSource.FindOnThisPc(appData);
 
     /// <summary>
-    /// Imports from a <c>.sqlite</c> file, an OpenLP data folder or a zip of either. It runs on a
-    /// background thread, so the window stays alive. Throws <see cref="OpenLpImportException"/>
-    /// only when nothing at all could be read (wrong file, damaged zip).
+    /// Imports from a <c>.sqlite</c> file, an OpenLP data folder, OpenLyrics song files
+    /// (<c>.xml</c>), a folder of them, or a zip of any of these. It runs on a background thread, so
+    /// the window stays alive. Throws <see cref="OpenLpImportException"/> only when nothing at all
+    /// could be read (wrong file, damaged zip).
     /// </summary>
     public Task<OpenLpImportResult> ImportAsync(string path, IProgress<OpenLpImportProgress>? progress = null, CancellationToken cancellationToken = default) =>
-        Task.Factory.StartNew(() => Import(path, progress, cancellationToken), cancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        ImportAsync([path], progress, cancellationToken);
 
-    internal OpenLpImportResult Import(string path, IProgress<OpenLpImportProgress>? progress, CancellationToken cancellationToken)
+    /// <summary>The same, from several files and folders at once (all picked, or all dropped, together).</summary>
+    public Task<OpenLpImportResult> ImportAsync(IReadOnlyList<string> paths, IProgress<OpenLpImportProgress>? progress = null, CancellationToken cancellationToken = default) =>
+        Task.Factory.StartNew(() => Import(paths, progress, cancellationToken), cancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    internal OpenLpImportResult Import(IReadOnlyList<string> paths, IProgress<OpenLpImportProgress>? progress, CancellationToken cancellationToken)
     {
         var result = new OpenLpImportResult();
         progress?.Report(new OpenLpImportProgress("Reading OpenLP's database", 0, 0));
         var songs = new List<OpenLpSong>();
         var customSlides = new List<OpenLpCustomSlide>();
+        var unreadableFiles = 0;
         void Problem(string title, string message) => result.Warnings.Add(new OpenLpWarning(title, message));
 
-        using (var source = OpenLpSource.Open(path))
+        using (var source = OpenLpSource.Open(paths))
         {
             foreach (var note in source.Notes) Problem("OpenLP data", note);
             var understood = 0;
@@ -128,10 +134,47 @@ public sealed class OpenLpImporter(LibraryStore library)
                     Problem("OpenLP data", $"a database file could not be opened ({error.Message})");
                 }
             }
-            if (understood == 0)
-                throw new OpenLpImportException("That is not an OpenLP songs database. Look for a file called songs.sqlite: in OpenLP, Tools › Open Data Folder shows where it is.");
+
+            // OpenLyrics files become the same song rows the database gives, and join the same queue.
+            var notSongs = 0;
+            for (var i = 0; i < source.SongFiles.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var file = source.SongFiles[i];
+                if (i % 25 == 0) progress?.Report(new OpenLpImportProgress("Reading song files", i, source.SongFiles.Count));
+                OpenLyricsRead read;
+                try
+                {
+                    read = OpenLyricsReader.ReadFile(file.Path, file.Name, songs.Count + 1);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    read = new OpenLyricsRead(null, IsSong: true, [$"the file could not be opened ({error.Message})"]);
+                }
+                if (!read.IsSong)
+                {
+                    notSongs++;
+                    continue;
+                }
+                var title = read.Song?.Title is { Length: > 0 } named ? named : file.Name;
+                foreach (var warning in read.Warnings) Problem(read.Song is null ? file.Name : title, warning);
+                if (read.Song is { } song) songs.Add(song);
+                else
+                {
+                    // A broken file still counts as a song found, so the summary adds up.
+                    unreadableFiles++;
+                    result.NotImported.Add(file.Name);
+                }
+            }
+            if (notSongs > 0)
+                Problem("OpenLP data", notSongs == 1 ? "1 .xml file was not an OpenLyrics song and was left alone" : $"{notSongs} .xml files were not OpenLyrics songs and were left alone");
+
+            if (understood == 0 && songs.Count == 0 && unreadableFiles == 0)
+                throw new OpenLpImportException(source.SongFiles.Count > 0
+                    ? "None of those files are OpenLP songs. Look for OpenLyrics files exported from OpenLP, or for a file called songs.sqlite: in OpenLP, Tools › Open Data Folder shows where it is."
+                    : "That is not an OpenLP songs database. Look for a file called songs.sqlite: in OpenLP, Tools › Open Data Folder shows where it is.");
         }
-        result.SongsFound = songs.Count;
+        result.SongsFound = songs.Count + unreadableFiles;
         result.CustomSlidesFound = customSlides.Count;
 
         // What the library already holds, so a second import of the same database adds nothing.

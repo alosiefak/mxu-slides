@@ -306,15 +306,15 @@ public partial class MainWindow : Window
         {
             Title = "Import",
             Multiselect = true,
-            Filter = $"Everything MxU Slides can import|*.mxuslides;*.pptx;{ProPresenterPatterns};{LyricsPatterns};*.sqlite"
+            Filter = $"Everything MxU Slides can import|*.mxuslides;*.pptx;{ProPresenterPatterns};{LyricsPatterns};*.sqlite;*.xml"
                 + $"|MxU Slides presentations (from a Mac or another PC)|*.mxuslides|ProPresenter 7|{ProPresenterPatterns}"
-                + $"|PowerPoint decks|*.pptx|Lyrics files|{LyricsPatterns}|OpenLP songs (songs.sqlite, or a zip of its data folder)|*.sqlite;*.zip|All files|*.*",
+                + $"|PowerPoint decks|*.pptx|Lyrics files|{LyricsPatterns}|OpenLP songs (songs.sqlite, OpenLyrics .xml files, or a zip)|*.sqlite;*.xml;*.zip|All files|*.*",
         };
         if (dialog.ShowDialog(this) != true) return;
         await ImportFiles(dialog.FileNames);
     }
 
-    /// <summary>Sends each file to its importer: .mxuslides presentations, PowerPoint, ProPresenter, OpenLP (.sqlite, .zip), and lyrics for the rest.</summary>
+    /// <summary>Sends each file to its importer: .mxuslides presentations, PowerPoint, ProPresenter, OpenLP (.sqlite, .zip, OpenLyrics .xml), and lyrics for the rest.</summary>
     internal async Task ImportFiles(IReadOnlyList<string> files)
     {
         var slides = files.Where(MainViewModel.IsPresentationFile).ToList();
@@ -326,7 +326,7 @@ public partial class MainWindow : Window
         if (slides.Count > 0) await model.ImportPresentationFilesAsync(slides);
         if (decks.Count > 0) await model.ImportPowerPointAsync(decks);
         if (pro.Count > 0) await model.ImportProPresenterAsync(pro);
-        foreach (var file in openLp) ImportFromOpenLp(path: file); // its own window: progress, then a summary (MainWindow.OpenLp.cs)
+        if (openLp.Count > 0) ImportFromOpenLp(paths: openLp); // one window for all of them: progress, then a summary (MainWindow.OpenLp.cs)
 
         static bool IsPowerPoint(string path) => string.Equals(Path.GetExtension(path), ".pptx", StringComparison.OrdinalIgnoreCase);
     }
