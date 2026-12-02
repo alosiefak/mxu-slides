@@ -119,6 +119,8 @@ public sealed partial class SelfTest
             Check("a file that isn't an OpenLP database is refused with a plain message",
                 refused is null && model.Problem?.Contains("songs.sqlite") == true && model.Library.All<Presentation>().Count == before + 13);
             model.Problem = problemBefore;
+
+            await OpenLyricsCheck(scratch, before + 13);
         }
         finally
         {
@@ -128,5 +130,62 @@ public sealed partial class SelfTest
             try { Directory.Delete(scratch, recursive: true); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
+    }
+
+    // Phase 17: OpenLyrics song files (OpenLP's export format). A made-up folder of them
+    // (OpenLyricsSampleData: four songs, one in a subfolder, a damaged file and an XML file that
+    // is not a song) goes through the same window and view-model call. Pictures 95-openlp-6….
+    private async Task OpenLyricsCheck(string scratch, int before)
+    {
+        var folder = OpenLyricsSampleData.WriteFolder(Path.Combine(scratch, "openlyrics"));
+        var dialog = new OpenLpImportWindow(window, model);
+        try
+        {
+            dialog.Show();
+            await dialog.RunAsync(folder);
+            await Delay(500);
+            Save(dialog, "95-openlp-6-openlyrics-summary");
+            var result = dialog.Result;
+            report.AppendLine($"      OpenLyrics import: {result?.Headline() ?? model.Problem}");
+            Check("a made-up folder of OpenLyrics files imports: 4 of its 5 songs, the damaged file listed",
+                result is { SongsFound: 5, SongsImported: 4 } && result.NotImported.SequenceEqual([OpenLyricsSampleData.BrokenFile])
+                && model.Library.All<Presentation>().Count == before + 4);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+
+        var all = model.Library.All<Presentation>();
+        if (all.FirstOrDefault(p => p.Name == OpenLyricsSampleData.Harvest) is { } song)
+        {
+            model.Open(song, null, song.DefaultArrangementId);
+            await Delay(500);
+            var sung = song.Arrangements?.FirstOrDefault(a => a.Id == song.DefaultArrangementId)?.SectionIds
+                .Select(id => song.Sections?.FirstOrDefault(s => s.Id == id)?.Name).ToList() ?? [];
+            Check($"an OpenLyrics song's verse order is its arrangement ({string.Join(", ", sung)})",
+                sung.SequenceEqual(["Intro", "Verse 1", "Chorus", "Verse 2", "Chorus"]));
+            if (model.Slides.Count > 1)
+            {
+                await Step("95-openlp-7-openlyrics-live", () => model.GoLiveCommand.Execute(model.Slides[1]), settle: 1000);
+                Check("an imported OpenLyrics slide goes live", AudienceText().Contains("Seeds in the furrow"));
+                await Snapshot("95-openlp-7-openlyrics-audience", model.Show.Scene());
+            }
+        }
+        else Check("the OpenLyrics song is in the library", false);
+        if (all.FirstOrDefault(p => p.Name == OpenLyricsSampleData.Yoruba) is { } yoruba)
+        {
+            model.Open(yoruba, null, yoruba.DefaultArrangementId);
+            await Delay(400);
+            if (model.Slides.Count > 1) model.GoLiveCommand.Execute(model.Slides[1]);
+            await Delay(800);
+            Check("Yoruba letters from an OpenLyrics file reach the audience screen exactly",
+                AudienceText().Contains(OpenLyricsSampleData.YorubaLine, StringComparison.Ordinal));
+        }
+        model.ClearAllCommand.Execute(null);
+
+        var again = await model.ImportOpenLpAsync(folder);
+        Check("importing the same OpenLyrics folder again adds nothing",
+            again is { SongsImported: 0 } && again.SkippedDuplicates.Count == 4 && model.Library.All<Presentation>().Count == before + 4);
     }
 }
