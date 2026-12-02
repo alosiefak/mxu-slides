@@ -115,22 +115,27 @@ public static partial class StarterPacks
             Caps: false, Centered: true, LyricSize: 86, LyricLine: 1.12, LyricTracking: 0, KickerTracking: 10,
             Radius: 0, Motion: Motion.Focus, Rise: 22, Stagger: 0.32, Shadow: "#00000080"),
         // Covenant: warm ivory words, a muted gold accent, generous spacing (Yoruba's tone marks
-        // above and under-dots below need the room). Montserrat Regular is the lightest bundled
-        // weight that still reads across a church hall; its strong shadow keeps it clear on a busy picture.
+        // above and under-dots below need the room).
+        // Sized for the church's room (2026-12-02): a 75-inch TV read from up to 30 m. There a 1080-line
+        // picture is 0.93 m tall, so 1 canvas point is about 0.86 mm, and comfortable reading at 30 m
+        // wants capitals of roughly 9-10 cm. Montserrat's capitals are 0.7 of the size, so lyrics are
+        // 150 pt (capitals about 9 cm), in SemiBold: Regular's thin strokes are the first to blur at the back.
         StarterPack.Covenant => new(
-            Lyric: "Montserrat-Regular", Display: "Montserrat-SemiBold", Body: "Montserrat-Regular", Kicker: "Montserrat-SemiBold",
+            Lyric: "Montserrat-SemiBold", Display: "Montserrat-SemiBold", Body: "Montserrat-Regular", Kicker: "Montserrat-SemiBold",
             Quote: "Montserrat-Regular", Title: "Montserrat-Regular",
             Ink: "#FBF5EAFF", Soft: "#FBF5EABF", Accent: "#CDAE72FF", InkOnAccent: "#1A140CFF",
             Plate: "#110D09E6", Plate2: "#1E1811E6", Backdrop: "#0F0C09FF",
-            Caps: false, Centered: true, LyricSize: 76, LyricLine: 1.16, LyricTracking: 0.4, KickerTracking: 10,
+            Caps: false, Centered: true, LyricSize: 150, LyricLine: 1.14, LyricTracking: 0.6, KickerTracking: 10,
             Radius: 0, Motion: Motion.Dissolve, Rise: 14, Stagger: 0.42, Shadow: "#000000C7"),
-        // Anthem: big white capitals in Montserrat Black, crisp sky-to-violet colour bars.
+        // Anthem: big white capitals in Montserrat Black, crisp sky-to-violet colour bars. Sized for
+        // the same 75-inch TV read from 30 m (see Covenant): 136 pt capitals are about 8 cm, and
+        // Black's heavy strokes and all-capitals read at least as well as Covenant's larger lower case.
         StarterPack.Anthem => new(
             Lyric: "Montserrat-Black", Display: "Montserrat-Black", Body: "Montserrat-SemiBold", Kicker: "Montserrat-ExtraBold",
             Quote: "Montserrat-Bold", Title: "Montserrat-Black",
             Ink: "#FFFFFFFF", Soft: "#FFFFFFC7", Accent: AnthemAccent, InkOnAccent: "#06121CFF",
             Plate: "#07090EF0", Plate2: "#121725F0", Backdrop: "#07080CFF",
-            Caps: true, Centered: true, LyricSize: 94, LyricLine: 1.1, LyricTracking: 1, KickerTracking: 8,
+            Caps: true, Centered: true, LyricSize: 136, LyricLine: 1.1, LyricTracking: 1, KickerTracking: 8,
             Radius: 0, Motion: Motion.Lift, Rise: 46, Stagger: 0.15, Shadow: "#000000C2"),
         _ => new(
             Lyric: "Poppins-Medium", Display: "Poppins-SemiBold", Body: "Poppins-Regular", Kicker: "Poppins-Medium",
@@ -499,10 +504,13 @@ public static partial class StarterPacks
             {
                 StarterPack.Arena => (140.0, 140.0, 1640.0, 800.0),
                 StarterPack.MinimalSans => (192.0, 190.0, 1400.0, 700.0),
-                StarterPack.Covenant => (210.0, 170.0, 1500.0, 740.0),
-                StarterPack.Anthem => (120.0, 150.0, 1680.0, 780.0),
+                // The house looks use nearly the full width: at a size read from 30 m, every word per line counts.
+                StarterPack.Covenant => (110.0, 140.0, 1700.0, 800.0),
+                StarterPack.Anthem => (90.0, 140.0, 1740.0, 800.0),
                 _ => (180.0, 160.0, 1560.0, 760.0),
             };
+            // Full-screen lyrics never turn pages (a hidden second page would surprise a volunteer's Next):
+            // a long lyric shrinks to fit. With two lines per slide most lyrics stay at full size.
             var text = Label($"{b}.text", "Lyrics", SampleLyrics, x, y, w, h, look.LyricSize, look.Lyric, align: Align,
                 tracking: look.LyricTracking, caps: look.Caps, lineHeight: look.LyricLine, shrink: true, shadow: TextShadow(), steps: [.. textIn, .. textOut]);
             Kinetically(text, b);

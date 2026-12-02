@@ -8,7 +8,7 @@ Church members said the app looked "basic, like OpenLP". This phase adds two loo
 |---|---|---|
 | Use it for | Hymns (the CAC Gospel Hymn Book), scripture, prayer | Contemporary songs, announcements, the welcome |
 | Theme id | `pack.covenant.theme` | `pack.anthem.theme` |
-| Words | Montserrat Regular, warm ivory (`#FBF5EA`), sentence case, lines 1.16 apart | Montserrat Black, white, CAPITALS, lines 1.1 apart |
+| Words | Montserrat SemiBold, warm ivory (`#FBF5EA`), sentence case, 150 pt, lines 1.14 apart | Montserrat Black, white, CAPITALS, 136 pt, lines 1.1 apart |
 | Small print | Montserrat SemiBold capitals in muted gold (`#CDAE72`), spaced wide | Montserrat ExtraBold capitals in sky blue |
 | Accent | A gold hairline (1.5 px) | A sky-blue-to-violet bar (`#3DB8FF` → `#7C6CFF`), 6–10 px thick |
 | Behind the words | A soft shade band behind full-screen lyrics; a warm floor under lower thirds | Dark plates that wipe on with a hard edge; a floor under lyric lower thirds |
@@ -20,6 +20,18 @@ Both looks have every design the other worship looks have (Lyrics and its lower 
 **Picking one.** They appear wherever themes are listed: a song's or slide's theme menu, the theme editor, Settings › default theme. Nothing changed the church's default theme setting. To use them, set a hymn's theme to Covenant and a contemporary song's to Anthem (or pick the look per slide).
 
 **An existing library gets them by itself.** The seeder saves any starter theme a library is missing (`LibrarySeeder.RefreshStarterPacks`), so the next launch adds Covenant and Anthem and their overlays without touching anything anyone made or edited. Their line-by-line lyric builds are saved beside the themes as Windows extras, as Arena's are (HOW-IT-WORKS section 41).
+
+## Sized for the back of the hall
+
+The church's main screen is a 75-inch TV, read from up to 30 m. Its picture is about 1.66 m wide and 0.93 m tall, so on the 1920 × 1080 canvas one point is about 0.86 mm on the screen.
+
+- Someone with good eyesight can just make out letters about 4–5 cm tall at 30 m. Reading comfortably needs about two to three times that.
+- Montserrat's capitals are 0.7 of the font size. So Covenant's lyrics are **150 pt** (capitals about 9 cm) and Anthem's **136 pt** (all capitals, about 8 cm, in the heaviest weight). They were 76 and 94 pt, which put the capitals at 4.6 and 5.7 cm: at the very edge for the back rows.
+- Covenant's lyrics moved from Montserrat Regular to **SemiBold**: thin strokes are the first thing to blur with distance. The gold accents, ivory colour and slow fade keep it elegant.
+- The lyric boxes use nearly the full width, so more words fit on a line.
+- With two lyric lines per slide (Screens & Settings › New songs › Lines per slide) most slides stay at full size. Full-screen lyrics never turn pages: a long one shrinks to fit, because a hidden second page would surprise a volunteer's Next.
+
+How it was checked: each lyric picture was shrunk to about 190 dots across (what a normal eye resolves of a 75-inch screen at 30 m: one arc-minute per dot) and enlarged again. At the old sizes the words went soft and thin; at the new sizes both looks read clearly. That is an approximation for good eyesight and a well-lit screen; check once from the back of the real hall.
 
 ## Why every word is in Montserrat (Yoruba)
 
