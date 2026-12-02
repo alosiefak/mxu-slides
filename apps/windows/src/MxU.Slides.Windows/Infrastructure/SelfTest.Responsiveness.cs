@@ -184,15 +184,20 @@ public sealed partial class SelfTest
                 var ping = dispatcher.InvokeAsync(() => { }, DispatcherPriority.Normal).Task;
                 if (!ping.Wait(250) && !done)
                 {
+                    // Reading the stacks pauses the whole app (a snapshot of the process), longer when it
+                    // holds a lot of memory. That pause isn't the app's own freeze, so it's taken off.
+                    var capture = 0.0;
                     if (captured < 8)
                     {
                         captured++;
+                        var reading = Stopwatch.GetTimestamp();
                         var described = ThreadStacks.Describe(uiThreadId, maxFrames: 25);
+                        capture = Stopwatch.GetElapsedTime(reading).TotalMilliseconds;
                         var uiOnly = described.Split("\nThread ", 2)[0];
-                        lock (stacks) stacks.AppendLine($"--- {label}: freeze {captured}, {Stopwatch.GetElapsedTime(asked).TotalMilliseconds:0} ms in ---").AppendLine(uiOnly);
+                        lock (stacks) stacks.AppendLine($"--- {label}: freeze {captured}, {Stopwatch.GetElapsedTime(asked).TotalMilliseconds - capture:0} ms in (reading the stacks took {capture:0} ms more) ---").AppendLine(uiOnly);
                     }
                     ping.Wait(TimeSpan.FromSeconds(30));
-                    var lasted = Stopwatch.GetElapsedTime(asked).TotalMilliseconds;
+                    var lasted = Math.Max(250, Stopwatch.GetElapsedTime(asked).TotalMilliseconds - capture);
                     freezes.Add(lasted);
                     Longest = Math.Max(Longest, lasted);
                 }

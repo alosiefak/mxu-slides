@@ -272,9 +272,21 @@ public sealed class ExternalInputFeedTests
         }
     }
 
-    // Reading Windows' inputs took about half a second on a PC with virtual devices, and froze the
-    // windows that list them (2026-11-28). The list is remembered until Windows reports a change.
+}
 
+/// <summary>Runs alone: <see cref="DeviceListMemoryTests"/> pretends a device changed, and every sound test running at that moment would hear it.</summary>
+[CollectionDefinition(nameof(DeviceChange), DisableParallelization = true)]
+public sealed class DeviceChange;
+
+/// <summary>
+/// Reading Windows' inputs took about half a second on a PC with virtual devices, and froze the
+/// windows that list them (2026-11-28). The list is remembered until Windows reports a change.
+/// These run on their own: the second pokes the shared device watcher, which tells every listener
+/// in the process; run beside the others it made a playlist test think its device had changed.
+/// </summary>
+[Collection(nameof(DeviceChange))]
+public sealed class DeviceListMemoryTests
+{
     [Fact]
     public void WindowsInputsAreRememberedUntilForgotten()
     {

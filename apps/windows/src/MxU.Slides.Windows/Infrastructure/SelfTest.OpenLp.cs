@@ -54,9 +54,10 @@ public sealed partial class SelfTest
                 && all.Any(p => p.Name == OpenLpSampleData.MorningLight) && all.Any(p => p.Name == OpenLpSampleData.Yoruba));
             Check("the library list shows them", model.LibraryItems.Any(e => e.Name == OpenLpSampleData.MorningLight)
                 || model.LibraryRows.OfType<LibraryEntryViewModel>().Any(e => e.Name == OpenLpSampleData.MorningLight));
-            Check("custom slides are in the “OpenLP custom slides” folder",
-                all.Count(p => p.Folder == OpenLpSongMapper.CustomFolder) == 3
-                && model.LibraryRows.OfType<LibraryFolderRowViewModel>().Any(f => f.Name == OpenLpSongMapper.CustomFolder));
+            var inFolder = all.Count(p => p.Folder == OpenLpSongMapper.CustomFolder);
+            var folderRows = model.LibraryRows.OfType<LibraryFolderRowViewModel>().Select(f => f.Name).ToList();
+            Check($"custom slides are in the “OpenLP custom slides” folder ({inFolder} there; folder rows: {string.Join(", ", folderRows.Take(8))})",
+                inFolder == 3 && folderRows.Contains(OpenLpSongMapper.CustomFolder));
             model.LibrarySearch = "kindness";
             await Step("95-openlp-3-library-search", () => { }, settle: 900);
             Check("an imported song is found by its words", model.LibraryRows.OfType<LibraryEntryViewModel>().Any(e => e.Name == OpenLpSampleData.Rivers));
