@@ -67,7 +67,7 @@
         </Grid.RowDefinitions>
 
         <!-- Toolbar -->
-        <Border Grid.Row="0" Background="#181818" BorderBrush="{StaticResource Border}" BorderThickness="0,0,0,1" Padding="12,8">
+        <Border Grid.Row="0" Background="{StaticResource ChromeBar}" BorderBrush="{StaticResource Border}" BorderThickness="0,0,0,1" Padding="12,8">
             <DockPanel LastChildFill="False">
                 <Image Source="/Assets/AppIcon256.png" Width="26" Height="26" DockPanel.Dock="Left" />
                 <TextBlock Text="MxU Slides" FontSize="16" FontWeight="SemiBold" Margin="10,0,18,0" VerticalAlignment="Center" DockPanel.Dock="Left" />

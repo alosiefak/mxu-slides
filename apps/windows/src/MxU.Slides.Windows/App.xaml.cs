@@ -41,6 +41,7 @@ public partial class App : Application
         }
 
         DispatcherUnhandledException += OnUiException;
+        DarkTitleBars.Install(); // Every window's title bar dark, like the rest of the app (Views/DarkTitleBars.cs).
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
             Log.Error("Fatal error", args.ExceptionObject as Exception);

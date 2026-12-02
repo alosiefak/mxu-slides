@@ -30,8 +30,9 @@
                         <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="4" VerticalOffset="-4" AllowsTransparency="True"
                                Focusable="False" PopupAnimation="None"
                                IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}">
+                            <!-- Like Themes/Dark.xaml's menus: a floating card, its margin leaving room for the shadow. -->
                             <Border Background="{DynamicResource Card}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
-                                    CornerRadius="6" Padding="3">
+                                    CornerRadius="8" Padding="4" Margin="0,0,12,14" Effect="{DynamicResource FloatShadow}">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="560">
                                     <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
                                 </ScrollViewer>
@@ -43,7 +44,7 @@
                             <Setter TargetName="Arrow" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="IsHighlighted" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource AccentWash}" />
+                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource MenuHighlight}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.4" />
