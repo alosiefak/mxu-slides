@@ -199,4 +199,95 @@ public class HouseLookTests : ScratchFolderTest
         }
         Assert.Equal("Arena (ours)", reopened.Get<Theme>(StarterPack.Arena.ThemeId())!.Name); // nothing else touched
     }
+
+    private static TextStyle VerseStyle(Theme theme, string design = "Verse + Reference") =>
+        theme.Slides!.Single(s => s.Name == design).Objects.Single(o => o.Name == "Verse").TextStyle!;
+
+    [Theory]
+    [MemberData(nameof(HousePacks))]
+    public void VersesAreSizedForTheRoomsTvInEveryDesign(StarterPack pack)
+    {
+        // Seen live on the church's 75-inch TV (2026-12-04): a verse must be readable from the back in
+        // all three designs, not only full screen. 1 pt is about 0.86 mm there; capitals are 0.7 of the size.
+        var theme = pack.MakeTheme();
+        Assert.Equal(84, VerseStyle(theme).FontSize);
+        Assert.Equal(60, VerseStyle(theme, "Verse + Reference (Lower Third)").FontSize);
+        Assert.Equal(50, VerseStyle(theme, "Verse + Reference (Side Third)").FontSize);
+        foreach (var design in new[] { "Verse + Reference", "Verse + Reference (Lower Third)", "Verse + Reference (Side Third)" })
+            Assert.DoesNotContain("Regular", VerseStyle(theme, design).FontName); // a thin weight fades at 30 m
+        // The thirds turn the page rather than shrink far.
+        Assert.True(VerseStyle(theme, "Verse + Reference (Lower Third)").PageOnClick);
+        Assert.True(VerseStyle(theme, "Verse + Reference (Side Third)").PageOnClick);
+    }
+
+    [Fact]
+    public void OnlyTheHouseLooksLyricsKeepShortLinesWhole()
+    {
+        foreach (var pack in StarterPacks.All)
+        {
+            var lyrics = pack.MakeTheme().Slides!.Single(s => s.Name == "Lyrics").Objects.First(o => o.ObjectKind == SlideObjectKind.Text).TextStyle!;
+            Assert.Equal(pack.IsHouseLook() ? true : null, lyrics.KeepLinesWhole);
+            Assert.Equal(pack.IsHouseLook() ? StarterPacks.HouseWholeLineFloor : 0, StarterPacks.WholeLineFloorFor(pack.ThemeId()));
+        }
+        Assert.Equal(0, StarterPacks.WholeLineFloorFor(null));
+        Assert.Equal(0, StarterPacks.WholeLineFloorFor("some-theme-of-yours"));
+    }
+
+    private const string HouseLooksList = "windows-house-looks.txt";
+
+    [Fact]
+    public void ANewerBuildsHouseDesignsReachALibraryThatNeverEditedThem()
+    {
+        var library = new LibraryStore(PathFor("library"));
+        LibrarySeeder.Seed(library);
+        var id = StarterPack.Covenant.ThemeId();
+        var list = Path.Combine(library.Root, HouseLooksList);
+
+        // A library from before the list existed, holding an older build's smaller verse.
+        var older = StarterPack.Covenant.MakeTheme();
+        VerseStyle(older).FontSize = 56;
+        library.Save(older);
+        File.Delete(list);
+        LibrarySeeder.RefreshStarterPacks(library);
+        Assert.Equal(84, VerseStyle(library.Get<Theme>(id)!).FontSize);
+        Assert.Equal(StarterPacks.HouseLookRevision.ToString(), File.ReadAllLines(list)[0]);
+
+        // Up to date: nothing is rewritten at the next launch.
+        var stamp = File.GetLastWriteTimeUtc(list);
+        LibrarySeeder.RefreshStarterPacks(library);
+        Assert.Equal(stamp, File.GetLastWriteTimeUtc(list));
+
+        // An older design the app itself saved (its fingerprint is on the list) is replaced by a newer revision…
+        library.Save(older);
+        File.WriteAllText(list, $"1\n{id} {LibrarySeeder.Fingerprint(library.Get<Theme>(id)!)}\n");
+        LibrarySeeder.RefreshStarterPacks(library);
+        Assert.Equal(84, VerseStyle(library.Get<Theme>(id)!).FontSize);
+    }
+
+    [Fact]
+    public void AHouseDesignEditedByHandIsNeverReplaced()
+    {
+        var library = new LibraryStore(PathFor("library"));
+        LibrarySeeder.Seed(library);
+        var id = StarterPack.Anthem.ThemeId();
+        var list = Path.Combine(library.Root, HouseLooksList);
+
+        var mine = MxuJson.Clone(library.Get<Theme>(id)!);
+        VerseStyle(mine).FontSize = 70;
+        library.Save(mine);
+        var lines = File.ReadAllLines(list);
+        lines[0] = "1"; // as if a newer build opened this library
+        File.WriteAllLines(list, lines);
+        LibrarySeeder.RefreshStarterPacks(library);
+
+        Assert.Equal(70, VerseStyle(library.Get<Theme>(id)!).FontSize);
+        // …and it stays "edited" for the revisions after that one too.
+        lines = File.ReadAllLines(list);
+        lines[0] = "1";
+        File.WriteAllLines(list, lines);
+        LibrarySeeder.RefreshStarterPacks(library);
+        Assert.Equal(70, VerseStyle(library.Get<Theme>(id)!).FontSize);
+        // The other look, untouched, is still the build's own.
+        Assert.True(MxuJson.StructurallyEqual(VerseStyle(StarterPack.Covenant.MakeTheme()), VerseStyle(library.Get<Theme>(StarterPack.Covenant.ThemeId())!)));
+    }
 }

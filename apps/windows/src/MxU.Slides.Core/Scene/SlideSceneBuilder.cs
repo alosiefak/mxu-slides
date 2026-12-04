@@ -544,6 +544,7 @@ public static partial class SlideSceneBuilder
             AutoShrink = V(s => s.AutoShrink) ?? false,
             MinFontSize = V(s => s.MinFontSize) ?? StyledText.DefaultMinFontSize,
             KeepLinesWhole = V(s => s.KeepLinesWhole) ?? false,
+            WholeLineFloor = Library.StarterPacks.WholeLineFloorFor(theme?.Id),
             BalancedWrap = V(s => s.BalancedWrap) ?? false,
             Outline = R(s => s.Outline) is { } outline && ColorHex.Color(outline.ColorHex) is { } outlineColor
                 ? new TextOutline(outlineColor, outline.Width)

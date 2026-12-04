@@ -127,6 +127,7 @@ public sealed class TextLayout
             Math.Max(frameSize.Width - text.InsetLeft - text.InsetRight, 1),
             Math.Max(frameSize.Height - text.InsetTop - text.InsetBottom, 1));
         var display = text.DisplayString.Replace("\r\n", "\n").Replace('\r', '\n');
+        text = WholeLinesIfTheyFit(text, display, inner);
         var scale = new Builder(text, display, 1).FittedScale(inner);
         // As on the Mac, the probe lets lines wrap: a box too narrow for one word isn't "clipped".
         var overflows = !new Builder(text with { KeepLinesWhole = false }, display, 1).Fits(scale, inner);
@@ -144,6 +145,7 @@ public sealed class TextLayout
             Math.Max(frameSize.Width - text.InsetLeft - text.InsetRight, 1),
             Math.Max(frameSize.Height - text.InsetTop - text.InsetBottom, 1));
         var source = text.String.Replace("\r\n", "\n").Replace('\r', '\n');
+        text = WholeLinesIfTheyFit(text, source, inner);
         var builder = new Builder(text with { String = source }, source, 1);
         var scale = builder.FittedScale(inner);
         var lines = builder.WrappedLines(scale, inner.Width);
@@ -186,8 +188,21 @@ public sealed class TextLayout
         var display = text.DisplayString.Replace("\r\n", "\n").Replace('\r', '\n');
         if (display.Length == 0) return new TextLayout { Bounds = inner };
 
+        text = WholeLinesIfTheyFit(text, display, inner);
         var builder = new Builder(text, display, ppd);
         return builder.Arrange(builder.FittedScale(inner), inner);
+    }
+
+    /// <summary>
+    /// The house looks' rule for lyrics (<see cref="StyledText.WholeLineFloor"/>): keep every line unbroken
+    /// when shrinking to the floor is enough; if a line is too long even then, let the lines wrap as usual
+    /// at full size. Without a floor this changes nothing, so every other text follows the Mac's rule.
+    /// </summary>
+    private static StyledText WholeLinesIfTheyFit(StyledText text, string display, SceneRect inner)
+    {
+        if (!text.KeepLinesWhole || text.WholeLineFloor <= 0 || !text.AutoShrink || text.Chords.Count > 0 || text.FontSize <= 0) return text;
+        var size = new SceneRect(0, 0, inner.Width, inner.Height);
+        return new Builder(text, display, 1).Fits(Math.Min(1, text.WholeLineFloor), size) ? text : text with { KeepLinesWhole = false };
     }
 
     private sealed class Builder(StyledText text, string display, double ppd)
@@ -488,7 +503,7 @@ public sealed class TextLayout
         var b = new StringBuilder(256);
         b.Append(t.String).Append('\u0001').Append(t.FontName).Append('|').Append(t.FontSize).Append('|')
             .Append(t.Color).Append('|').Append(t.Alignment).Append(t.VerticalAlignment).Append(t.Transform).Append('|')
-            .Append(t.LineHeightMultiple).Append('|').Append(t.Tracking).Append('|').Append(t.AutoShrink).Append(t.MinFontSize).Append(t.KeepLinesWhole).Append('|')
+            .Append(t.LineHeightMultiple).Append('|').Append(t.Tracking).Append('|').Append(t.AutoShrink).Append(t.MinFontSize).Append(t.KeepLinesWhole).Append(t.WholeLineFloor).Append('|')
             .Append(t.InsetTop).Append(',').Append(t.InsetLeft).Append(',').Append(t.InsetBottom).Append(',').Append(t.InsetRight).Append('|')
             .Append(t.FirstLineIndent).Append(',').Append(t.LeftIndent).Append(',').Append(t.RightIndent).Append(',').Append(t.ParagraphSpacing).Append('|')
             .Append(t.Underline).Append(t.Strikethrough).Append(t.TabularFigures).Append(t.BalancedWrap).Append('|').Append(t.ChordColor).Append('|')

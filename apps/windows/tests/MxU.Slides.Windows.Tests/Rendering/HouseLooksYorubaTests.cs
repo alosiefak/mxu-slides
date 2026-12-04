@@ -128,4 +128,47 @@ public class HouseLooksYorubaTests
                 }
         });
     }
+
+    /// <summary>The look's Lyrics design laid out with these words, as the screen draws it.</summary>
+    private static TextLayout LyricLayout(StarterPack pack, string words)
+    {
+        var theme = pack.MakeTheme();
+        var design = theme.Slides!.Single(s => s.Name == "Lyrics");
+        var box = design.Objects.First(o => o.ObjectKind == SlideObjectKind.Text);
+        var slide = new Slide
+        {
+            Id = "whole-lines", Name = "Lyrics", ThemeSlideName = "Lyrics",
+            Objects = [new SlideObject { Id = "whole-lines-text", ObjectKind = SlideObjectKind.Text, Name = box.Name, Text = words }],
+        };
+        var item = SlideSceneBuilder.Scene(slide, theme).Layers.SelectMany(l => l.Items)
+            .Single(i => i.Content is ItemContent.Text { Styled: var s } && s.String.Length > 0 && string.Equals(s.String, words, StringComparison.OrdinalIgnoreCase));
+        return TextLayout.Build(((ItemContent.Text)item.Content).Styled, item.Frame, 1.0);
+    }
+
+    [Theory]
+    [MemberData(nameof(HousePacks))]
+    public void AShortHymnLineShrinksALittleRatherThanBreakInTwo(string raw)
+    {
+        // Seen live (2026-12-04): "Thy kingdom come, O God," broke into "Thy kingdom / come, O God," at full size.
+        var pack = StarterPacks.All.Single(p => p.Raw() == raw);
+        OnWpfThread(() =>
+        {
+            var hymn = LyricLayout(pack, "Thy kingdom come, O God,\nThy rule, O Christ, begin;");
+            var whole = hymn.Lines.Count == 2 && hymn.FontScale >= StarterPacks.HouseWholeLineFloor - 0.001 && !hymn.Overflows;
+            var wrapped = hymn.Lines.Count > 2 && hymn.FontScale > 0.999;
+            Assert.True(whole || wrapped, $"{pack}: {hymn.Lines.Count} lines at {hymn.FontScale:0.000} is neither whole lines nor full size");
+            if (pack == StarterPack.Covenant) Assert.True(whole, $"Covenant: {hymn.Lines.Count} lines at {hymn.FontScale:0.000}");
+
+            // Two short lines stay at full size: nothing shrinks that doesn't need to.
+            var shortLines = LyricLayout(pack, "Amen, amen\nO Lord");
+            Assert.Equal(2, shortLines.Lines.Count);
+            Assert.True(shortLines.FontScale > 0.999);
+
+            // A line far too long to keep whole wraps at full size, as before; it never turns small.
+            var longLine = LyricLayout(pack, "All I have needed Thy hand hath provided;");
+            Assert.True(longLine.Lines.Count >= 2);
+            Assert.True(longLine.FontScale > 0.999, $"{pack}: a long line shrank to {longLine.FontScale:0.000}");
+            Assert.False(longLine.Overflows);
+        });
+    }
 }

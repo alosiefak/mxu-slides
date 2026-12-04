@@ -65,7 +65,49 @@ public static class LibrarySeeder
         if (outdated)
             LibraryStore.AtomicWrite(marker, System.Text.Encoding.UTF8.GetBytes(StarterPacks.Revision.ToString(CultureInfo.InvariantCulture)));
         AddWindowsStarters(library);
+        RefreshHouseLooks(library);
     }
+
+    private const string HouseLooksFile = "windows-house-looks.txt";
+
+    /// <summary>
+    /// Brings the two house looks (Covenant and Anthem) in a library up to this build's designs when
+    /// <see cref="StarterPacks.HouseLookRevision"/> has gone up, for example bigger verse text. A small
+    /// list beside the library (windows-house-looks.txt) remembers a fingerprint of each design as this
+    /// app last saved it: one whose fingerprint still matches was never edited and is replaced; one that
+    /// was edited by hand is left exactly as it is. A library from before the list existed (the looks
+    /// were first added on 2026-12-02) is taken as unedited.
+    /// </summary>
+    internal static void RefreshHouseLooks(LibraryStore library)
+    {
+        var file = Path.Combine(library.Root, HouseLooksFile);
+        var lines = File.Exists(file) ? File.ReadAllLines(file) : [];
+        var revision = lines.Length > 0 && int.TryParse(lines[0].Trim(), out var r) ? r : 0;
+        if (revision >= StarterPacks.HouseLookRevision) return;
+        var known = lines.Skip(1).Select(l => l.Split(' ', 2)).Where(p => p.Length == 2).ToDictionary(p => p[0], p => p[1].Trim(), StringComparer.Ordinal);
+        var hadList = lines.Length > 0;
+
+        void Refresh<T>(string id, T fresh) where T : class, Model.ILibraryDocument
+        {
+            var stored = library.Get<T>(id);
+            var untouched = stored is null || (known.TryGetValue(id, out var print) ? print == Fingerprint(stored) : !hadList);
+            if (!untouched) return;
+            if (stored is null || !Json.MxuJson.StructurallyEqual(stored, fresh)) library.Save(fresh);
+            known[id] = Fingerprint(library.Get<T>(id)!);
+        }
+
+        foreach (var pack in StarterPacks.All.Where(p => p.IsHouseLook()))
+        {
+            Refresh(pack.ThemeId(), pack.MakeTheme());
+            foreach (var overlay in pack.MakeOverlays()) Refresh(overlay.Id, overlay);
+        }
+        var text = StarterPacks.HouseLookRevision.ToString(CultureInfo.InvariantCulture) + "\n"
+            + string.Concat(known.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => $"{k.Key} {k.Value}\n"));
+        LibraryStore.AtomicWrite(file, System.Text.Encoding.UTF8.GetBytes(text));
+    }
+
+    internal static string Fingerprint<T>(T document) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Json.MxuJson.SerializeToUtf8(document, indented: false)));
 
     /// <summary>The first revision whose themes are repaired in place rather than replaced.</summary>
     internal const int GentleRepairFrom = 2;

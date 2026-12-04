@@ -30,6 +30,26 @@ public static partial class StarterPacks
     /// <summary>The church's two house looks (Phase 16): every word in a font with Yoruba's letters, and camera designs.</summary>
     public static bool IsHouseLook(this StarterPack pack) => pack is StarterPack.Covenant or StarterPack.Anthem;
 
+    /// <summary>
+    /// How far a house look's lyrics may shrink to keep a line unbroken: to 72 % of their size (Covenant's
+    /// 150 pt to 108 pt, whose capitals are still 6.5 cm tall on the 75-inch TV). "Thy kingdom come, O God,"
+    /// is a little too wide at full size; a touch smaller on one line reads far better than broken in two.
+    /// A line too long even at 72 % wraps at full size instead.
+    /// </summary>
+    public const double HouseWholeLineFloor = 0.72;
+
+    /// <summary>
+    /// Goes up whenever Covenant's or Anthem's designs change, so libraries that already hold them get the
+    /// new ones (<see cref="LibrarySeeder.RefreshHouseLooks"/>; designs edited by hand are kept).
+    /// 2 (2026-12-04): verses at 84 pt full screen, 60 pt on the lower third and 50 pt on the side third;
+    /// lyrics keep short lines whole.
+    /// </summary>
+    public const int HouseLookRevision = 2;
+
+    /// <summary>The whole-line floor for a theme: the house looks' own, 0 (the Mac's rule) for every other.</summary>
+    public static double WholeLineFloorFor(string? themeId) =>
+        themeId is not null && (themeId == StarterPack.Covenant.ThemeId() || themeId == StarterPack.Anthem.ThemeId()) ? HouseWholeLineFloor : 0;
+
     /// <summary>The camera designs' names (the house looks only), in the order they're listed.</summary>
     public static readonly string[] CameraDesigns = ["Camera (Picture in Picture)", "Camera + Words", "Camera (Full) + Lower Third"];
 
@@ -209,7 +229,7 @@ public static partial class StarterPacks
         private SlideObject Label(string id, string name, string text, double x, double y, double w, double h, double size, string font,
             string? color = null, TextHorizontalAlignment align = TextHorizontalAlignment.Left, TextVerticalAlignment valign = TextVerticalAlignment.Middle,
             double tracking = 0, bool caps = false, double lineHeight = 1, bool shrink = false, bool page = false, ObjectShadow? shadow = null,
-            TextLink? link = null, bool balanced = true, List<AnimationStep>? steps = null) => new()
+            TextLink? link = null, bool balanced = true, List<AnimationStep>? steps = null, bool whole = false) => new()
         {
             Id = id, ObjectKind = SlideObjectKind.Text, Name = name, Text = text, X = x, Y = y, Width = w, Height = h,
             TextLink = link,
@@ -226,6 +246,8 @@ public static partial class StarterPacks
                 AutoShrink = shrink ? true : null, MinFontSize = shrink && page ? Math.Round(size * 0.75) : null, PageOnClick = page ? true : null, Shadow = shadow,
                 // Even lines: no word left alone on the last line of a lyric (the Mac's balanced wrap).
                 BalancedWrap = balanced && link is null ? true : null,
+                // Whole lines: shrink a little rather than break a short line in two (see HouseWholeLineFloor).
+                KeepLinesWhole = whole ? true : null,
                 TabularFigures = link is { Source: TextSourceKind.Timer } ? true : null,
                 InsetLeft = 0, InsetRight = 0,
             },
@@ -512,7 +534,7 @@ public static partial class StarterPacks
             // Full-screen lyrics never turn pages (a hidden second page would surprise a volunteer's Next):
             // a long lyric shrinks to fit. With two lines per slide most lyrics stay at full size.
             var text = Label($"{b}.text", "Lyrics", SampleLyrics, x, y, w, h, look.LyricSize, look.Lyric, align: Align,
-                tracking: look.LyricTracking, caps: look.Caps, lineHeight: look.LyricLine, shrink: true, shadow: TextShadow(), steps: [.. textIn, .. textOut]);
+                tracking: look.LyricTracking, caps: look.Caps, lineHeight: look.LyricLine, shrink: true, shadow: TextShadow(), steps: [.. textIn, .. textOut], whole: pack.IsHouseLook());
             Kinetically(text, b);
             var objects = new List<SlideObject> { text };
             var order = Ids(textIn, textOut);
@@ -999,15 +1021,19 @@ public static partial class StarterPacks
                 {
                     var ruleIn = RuleIn($"{b}.rule.in", AnimationTrigger.WithPrevious, 0.25, AnimationEdge.Right, 0.6);
                     var ruleOut = RuleOut($"{b}.rule.out");
+                    // The house looks are read on the room's 75-inch TV from up to 30 m, not over a camera picture on a
+                    // phone: their verse is 60 pt (capitals about 3.6 cm) in a heavier weight, in a wider, taller box
+                    // that holds three lines; a longer verse turns the page. The others keep the broadcast size.
+                    var house = pack.IsHouseLook();
                     objects =
                     [
-                        Block($"{b}.band", "Band", 0, 560, 1920, 520, fill: Floor(), radius: 0, steps: [.. bandIn, .. bandOut]),
-                        Label($"{b}.verse", "Verse", verse, 260, 790, 1400, 132, Serif ? 44 : Covenant ? 42 : 40,
-                            Serif ? "DMSerifDisplay-Italic" : Covenant ? "Montserrat-Regular" : Anthem ? "Montserrat-Bold" : "Montserrat-SemiBold",
+                        Block($"{b}.band", "Band", 0, house ? 470 : 560, 1920, house ? 610 : 520, fill: Floor(), radius: 0, steps: [.. bandIn, .. bandOut]),
+                        Label($"{b}.verse", "Verse", verse, house ? 150 : 260, house ? 690 : 790, house ? 1620 : 1400, house ? 232 : 132, house ? 60 : Serif ? 44 : 40,
+                            Serif ? "DMSerifDisplay-Italic" : Covenant ? "Montserrat-SemiBold" : Anthem ? "Montserrat-Bold" : "Montserrat-SemiBold",
                             align: TextHorizontalAlignment.Center, lineHeight: Covenant ? 1.22 : 1.14, valign: TextVerticalAlignment.Bottom,
                             shrink: true, page: true, shadow: TextShadow(20, 2), steps: [.. verseIn, .. verseOut]),
                         Block($"{b}.rule", "Hairline", 920, 938, 80, Elegant ? 1.5 : Anthem ? 6 : 4, fill: AccentFill(), radius: 0, steps: [.. ruleIn, .. ruleOut]),
-                        Label($"{b}.ref", "Reference", "John 3:16 (ESV)", 260, 952, 1400, 40, Elegant ? 22 : 24, look.Kicker, look.Accent,
+                        Label($"{b}.ref", "Reference", "John 3:16 (ESV)", house ? 150 : 260, 952, house ? 1620 : 1400, house ? 48 : 40, house ? 32 : Elegant ? 22 : 24, look.Kicker, look.Accent,
                             TextHorizontalAlignment.Center, tracking: look.KickerTracking - 2, caps: true, shadow: TextShadow(12, 2), steps: [.. refIn, .. refOut]),
                     ];
                     order = Ids(bandIn, verseIn, ruleIn, refIn, verseOut, refOut, ruleOut, bandOut);
@@ -1215,10 +1241,13 @@ public static partial class StarterPacks
                 [
                     Panel(b, [.. panelIn, .. panelOut]),
                     Label($"{b}.verse", "Verse", "For God so loved the world, that he gave his only Son, that whoever believes in him should not perish but have eternal life.",
-                        1360, 250, 480, 500, Serif ? 44 : 38, Serif ? "DMSerifDisplay-Italic" : look.Body, lineHeight: Covenant ? 1.28 : 1.2, valign: TextVerticalAlignment.Top,
+                        // House looks: 50 pt in a heavier weight for the room's TV (see the lower third); a long verse pages.
+                        1360, 250, 480, 500, pack.IsHouseLook() ? 50 : Serif ? 44 : 38,
+                        Serif ? "DMSerifDisplay-Italic" : Covenant ? "Montserrat-SemiBold" : Anthem ? "Montserrat-Bold" : look.Body,
+                        lineHeight: Covenant ? 1.24 : 1.2, valign: TextVerticalAlignment.Top,
                         shrink: true, page: true, steps: [.. verseIn, .. verseOut]),
                     Block($"{b}.rule", "Rule", 1360, 776, 64, Elegant ? 1.5 : Anthem ? 6 : 4, fill: AccentFill(), radius: 0, steps: [.. ruleIn, .. ruleOut]),
-                    Label($"{b}.ref", "Reference", "John 3:16 (ESV)", 1360, 796, 480, 44, 22, look.Kicker, look.Accent, tracking: look.KickerTracking - 4,
+                    Label($"{b}.ref", "Reference", "John 3:16 (ESV)", 1360, 796, 480, 44, pack.IsHouseLook() ? 26 : 22, look.Kicker, look.Accent, tracking: look.KickerTracking - 4,
                         caps: true, steps: [.. refIn, .. refOut]),
                 ],
                 AnimationOrder = Ids(panelIn, verseIn, ruleIn, refIn, verseOut, refOut, ruleOut, panelOut),

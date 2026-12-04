@@ -191,6 +191,12 @@ public sealed record StyledText
     public bool AutoShrink { get; init; }
     public double MinFontSize { get; init; } = DefaultMinFontSize;
     public bool KeepLinesWhole { get; init; }
+    /// <summary>
+    /// Windows only, never saved: with <see cref="KeepLinesWhole"/>, how far the text may shrink (as a share of
+    /// its size) to keep every line unbroken. A line too long even at that size wraps instead, at the size the
+    /// text would otherwise have. 0 = the Mac's rule (shrink as far as <see cref="MinFontSize"/>).
+    /// </summary>
+    public double WholeLineFloor { get; init; }
     public bool BalancedWrap { get; init; }
     public TextOutline? Outline { get; init; }
     public SceneFill? Fill { get; init; }
