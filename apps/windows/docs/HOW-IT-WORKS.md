@@ -1248,6 +1248,16 @@ The church reads from the Yoruba Bible, and used the NIV, NKJV, NASB, Amplified 
 - **Yoruba stays exact.** The words are stored exactly as the file has them, tone marks and under-dots included; only spaces are tidied, and a verse that starts with its own number (OpenLP's Yoruba file) loses that number. Search compares words without their marks, so "olorun" finds "Ọlọ́run". In the Covenant look the verse is Montserrat, which has every Yoruba letter.
 - **Never waiting.** Reading and saving run on a "Bible import" thread at below-normal priority, with a progress bar, never on the UI or Bible threads (`ViewModels/MainViewModel.Bibles.cs`). The button, Remove and the self-test call the same methods.
 
+## 70. Words big enough for the back of the hall, in every design
+
+A live show on the church's 75-inch TV (4 December 2026) showed three things the tests had missed.
+
+- **A library keeps its own copy of a look.** The Covenant and Anthem designs are saved inside your library the first time the app opens it. When a newer build made the verses bigger, your library still had the old, smaller copy, so the Bible window kept showing small verses. Now each build carries a number, `StarterPacks.HouseLookRevision`. When it goes up, `LibrarySeeder.RefreshHouseLooks` replaces the two house looks with the new designs. A small file beside the library, `windows-house-looks.txt`, holds a fingerprint (a SHA-256 hash) of each design as the app last saved it. If the design in your library no longer matches its fingerprint, someone edited it by hand, and it is left alone.
+- **Verses in the thirds are bigger too.** In the house looks a verse is 84 pt full screen, 60 pt on the lower third and 50 pt on the side third, in a heavier weight (SemiBold or Bold, never Regular, which fades at 30 m). A longer verse turns the page rather than shrinking.
+- **Short hymn lines stay whole.** "Thy kingdom come, O God," was a little too wide at full size, so it broke in two: "Thy kingdom / come, O God,". The house looks' lyrics now ask to keep each line whole (`KeepLinesWhole`), but only if shrinking to 72 % of the size is enough (`StarterPacks.HouseWholeLineFloor`; Covenant's 150 pt becomes no less than 108 pt, with capitals still about 6.5 cm tall). A line too long even at that size wraps at full size, as before. The rule is in `TextLayout.WholeLinesIfTheyFit`. Every other look, and every Mac look, is unchanged. The 72 % is a Windows-only setting on the screen text (`StyledText.WholeLineFloor`): it is never saved in a shared document.
+
+Tests: `HouseLookTests` (sizes, the refresh, an edited design kept) and `HouseLooksYorubaTests.AShortHymnLineShrinksALittleRatherThanBreakInTwo`.
+
 ## Things to try, to learn by doing
 
 1. **Add a section name.** Make "Spontaneous" a recognised label. In `Lyrics/Reflow.cs`, add it to the list of names just above `LabelPattern`, then add a test in `ReflowTests.cs` and run `dotnet test`.
