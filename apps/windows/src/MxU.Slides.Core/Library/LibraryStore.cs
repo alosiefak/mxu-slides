@@ -89,37 +89,7 @@ public sealed partial class LibraryStore
     /// <summary>Every kind of document the library keeps (a backup carries each of their folders: LibraryBackup.cs).</summary>
     public static IReadOnlyCollection<Type> DocumentTypes => Folders.Keys;
 
-    public void Load()
-    {
-        Directory.CreateDirectory(Root);
-        var manifest = Path.Combine(Root, ManifestFileName);
-        IsNew = !File.Exists(manifest);
-        if (IsNew)
-            AtomicWrite(manifest, MxuJson.SerializeToUtf8(new LibraryManifest
-            {
-                LibraryId = NewId(),
-                CreatedAt = DateTimeOffset.Now,
-                SchemaVersion = SchemaInfo.SchemaVersion,
-            }));
-
-        lock (gate)
-        {
-            loadProblems.Clear();
-            foreach (var (type, folder) in Folders)
-            {
-                var directory = Path.Combine(Root, folder);
-                Directory.CreateDirectory(directory);
-                var bucket = documents[type];
-                bucket.Clear();
-                foreach (var file in Directory.EnumerateFiles(directory, "*.json"))
-                {
-                    if (TryRead(type, file) is { } doc)
-                        bucket[doc.Id] = doc;
-                }
-            }
-        }
-        Directory.CreateDirectory(BlobDirectory);
-    }
+    // Load, which opens the library, is in LibraryStore.Loading.cs.
 
     private ILibraryDocument? TryRead(Type type, string file)
     {
@@ -146,9 +116,10 @@ public sealed partial class LibraryStore
         }
     }
 
-    private static ILibraryDocument Read(Type type, string file)
+    private static ILibraryDocument Read(Type type, string file) => Parse(type, File.ReadAllBytes(file));
+
+    private static ILibraryDocument Parse(Type type, ReadOnlySpan<byte> bytes)
     {
-        var bytes = File.ReadAllBytes(file);
         var doc = System.Text.Json.JsonSerializer.Deserialize(bytes, type, MxuJson.Options) as ILibraryDocument
             ?? throw new InvalidDataException("Empty document");
         if (string.IsNullOrEmpty(doc.Id)) throw new InvalidDataException("Document has no id");

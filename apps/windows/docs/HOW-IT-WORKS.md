@@ -1248,6 +1248,46 @@ The church reads from the Yoruba Bible, and used the NIV, NKJV, NASB, Amplified 
 - **Yoruba stays exact.** The words are stored exactly as the file has them, tone marks and under-dots included; only spaces are tidied, and a verse that starts with its own number (OpenLP's Yoruba file) loses that number. Search compares words without their marks, so "olorun" finds "Ọlọ́run". In the Covenant look the verse is Montserrat, which has every Yoruba letter.
 - **Never waiting.** Reading and saving run on a "Bible import" thread at below-normal priority, with a progress bar, never on the UI or Bible threads (`ViewModels/MainViewModel.Bibles.cs`). The button, Remove and the self-test call the same methods.
 
+## 69. Opening quickly with thousands of songs (Phase 18)
+
+After a big song import the church's library held 4,356 presentations, and the app's log showed 33 seconds between "starting" and the first sign of life, with no window at all. Someone watching an empty desktop for half a minute thinks the app has crashed and starts it again.
+
+**Where the time went.** The library keeps one small JSON file per document, and the app read them one after another, on the UI thread, before it made any window. Reading the bytes is quick. *Opening* each file is not: Windows has to find it, and the antivirus looks inside the first time a file is opened after it was written. Measured on this laptop with 4,500 made-up songs: 89 seconds when the files had just been written, 2 to 4 seconds when Windows had seen them before. So the cost was 4,356 file openings, not the songs themselves.
+
+**What changed:**
+
+| Before | Now |
+|---|---|
+| No window until the whole library was read | `Views/OpeningWindow.cs` is on screen about a second after starting and says "Opening your library… 2,300 of 4,356". `App.OpenAsync` reads the library on another thread (`Task.Run`) and builds the main window afterwards |
+| Every file opened, one at a time | One cache file on this PC holds a copy of every document file (`Core/Library/LibraryDocumentCache.cs`), so a start opens one file instead of thousands |
+| Each document made from its JSON one at a time | `LibraryStore.Load` (`Core/Library/LibraryStore.Loading.cs`) gives the work to every processor core at once (`Parallel.For`) |
+| The first key typed into the library search waited about a second while every song's words were worked out | `LibraryCatalog.WarmSearch` does that in the background at start-up; and `LibrarySearch.Rank` no longer makes a new list of words for every song on every key |
+
+**How the cache stays right.** A cache that could show last week's words would be worse than a slow start, so it is only ever a copy, checked every time:
+
+1. `Load` still lists every library folder. A listing is quick, because it gives each file's size and last-written time *without opening the file*.
+2. For each file, the cache's copy is used only if its size and time are exactly what the cache wrote down. A file that is new or changed (edited here, synced from the Mac, restored from a backup) is read from the disk. A file that has gone is simply not in the listing, so it is not loaded.
+3. The cache ends with a checksum (SHA-256). If the file is damaged, cut short, or was made for a different library folder, the whole cache is ignored and the files are read.
+4. A file written in the last five seconds is not cached yet, because some disks (USB sticks) only record times to the nearest two seconds.
+5. After the window is up, a background thread writes a fresh cache if anything differed (`LibraryStore.SaveDocumentCache`).
+
+The cache lives at `%LOCALAPPDATA%\MxU Slides\Cache\library-documents.cache`. It is not in the library, so the Mac, library sync and backups never see it, and the shared documents are unchanged. **Deleting it is always safe**: the next start reads the files (slower, once) and writes it again.
+
+**The numbers** (this laptop, 4,500 made-up songs, reading the library only):
+
+| | Before | Now |
+|---|---|---|
+| Files not opened since they were written (the slow case) | 89 s, one at a time | 12 s with no cache yet (every core reading); 1.5 s from the cache |
+| Files Windows has seen before | 2 to 4 s | 1.3 s |
+
+The first start after installing this version has no cache, so it is the "12 s" kind once, with the opening window counting. The same is true for songs added since the last start: only those are read from their files.
+
+**In the log.** Each start now writes two lines you can check: `Library opened: 4,631 documents in 1.3 s (4,631 from this PC's cache); ready to build the window 1.9 s after starting` and `Start-up took 6.8 s`. If a start is ever slow again, these say which half was slow.
+
+**How it's tested.** `LibraryDocumentCacheTests` (Core) changes, adds and deletes files behind the cache's back and checks the library that opens is always what the files say; it also damages the cache four ways. The self-test's `BigLibrary` section makes 3,000 made-up songs, starts a second copy of the app on them twice (without and with the cache) and reads the times from its log, then lists 2,500 songs in "All songs" and types into the search box, measuring how long each key takes.
+
+**What is still slow.** After the library is read, building the main window takes a few seconds whatever the library's size (setting up sound takes over a second of it). The opening window covers that wait; shortening it is a separate job.
+
 ## Things to try, to learn by doing
 
 1. **Add a section name.** Make "Spontaneous" a recognised label. In `Lyrics/Reflow.cs`, add it to the list of names just above `LabelPattern`, then add a test in `ReflowTests.cs` and run `dotnet test`.

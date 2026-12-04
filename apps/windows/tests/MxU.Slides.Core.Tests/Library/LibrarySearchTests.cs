@@ -83,6 +83,38 @@ public sealed class LibrarySearchTests : ScratchFolderTest
     }
 
     [Fact]
+    public void WordsSpreadOverTheTitleTheAuthorAndTheLyricsStillMatch()
+    {
+        var catalog = Catalog(
+            Song("spread", "Harbour Light", "gentle rivers run", author: "Ada Lovelace"),
+            Song("title", "Harbour Ada"),
+            Song("partly", "Harbour Light", "gentle rivers run"));
+        var hits = catalog.Search("harbour ada rivers");
+        Assert.Equal(["spread"], Ids(hits));
+        Assert.Equal(SearchField.Lyrics, hits[0].Field); // one of the words is only in the lyrics
+        var noLyrics = catalog.Search("harbour lovelace");
+        Assert.Equal(["spread"], Ids(noLyrics));
+        Assert.Equal(SearchField.Name, noLyrics[0].Field);
+        Assert.Empty(catalog.Search("harbour ada nowhere"));
+    }
+
+    [Fact]
+    public void APhraseMustStartAtTheStartOfAWord()
+    {
+        var catalog = Catalog(
+            Song("inside", "Song A", "the harbour light is far\n\nlight a candle, arbour keeper"),
+            Song("start", "Song B", "under the arbour light we sing"),
+            Song("twice", "Song C", "harbour light and arbour light"));
+        // "arbour light" stands together in all three, but in "inside" only as the tail of "harbour light".
+        // In "twice" it comes first inside a word and then on its own, and is still found.
+        var hits = catalog.Search("arbour light");
+        Assert.Equal(["start", "twice", "inside"], Ids(hits));
+        Assert.Equal([7, 7, 8], hits.Select(h => h.Tier));
+        Assert.Equal("under the arbour light we sing", hits[0].Snippet);
+        Assert.Equal("harbour light and arbour light", hits[1].Snippet);
+    }
+
+    [Fact]
     public void ALongLyricLineIsCutAroundTheMatch()
     {
         var line = "This is a very long line of words that goes on and on before it finally reaches the word hallelujah and then keeps going for a while longer";

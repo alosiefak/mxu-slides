@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
@@ -58,19 +59,49 @@ public partial class App : Application
         File.WriteAllText(AppPaths.RunningMarker, DateTime.Now.ToString("O"));
         Log.Info($"MxU Slides {typeof(App).Assembly.GetName().Version} starting{(RecoveredFromCrash ? " after an unexpected exit" : "")}");
 
-        var settings = AppSettings.Load();
-        var library = OpenLibrary(settings);
-        if (library is null)
-        {
-            Shutdown();
-            return;
-        }
+        // The small "Opening your library…" window goes up now, before the library is read:
+        // a start-up must never be a silent wait (Views/OpeningWindow.cs).
+        var opening = new OpeningWindow();
+        opening.Show();
+        _ = OpenAsync(e, opening, Stopwatch.StartNew());
+    }
 
+    /// <summary>
+    /// The rest of starting up. The library is read on another thread (thousands of songs take a
+    /// while on a PC that has just been switched on) while the opening window shows how far it has
+    /// got; then the main window is built on this, the UI thread, and takes over.
+    /// </summary>
+    private async Task OpenAsync(StartupEventArgs e, OpeningWindow opening, Stopwatch clock)
+    {
         try
         {
+            var settings = AppSettings.Load();
+            LibraryStore library;
+            try
+            {
+                library = await Task.Run(() => ReadLibrary(settings, opening.Report));
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Could not open the library", ex);
+                MessageBox.Show($"MxU Slides could not open its library at\n{settings.LibraryPath}\n\n{ex.Message}",
+                    "MxU Slides", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown();
+                return;
+            }
+            if (Dispatcher.HasShutdownStarted) return; // the opening window was closed (Alt+F4) while the library was read
+
+            var read = library.LastLoad!;
+            // (Invariant: the self-test's BigLibrary section reads these numbers back from the log.)
+            Log.Info(FormattableString.Invariant($"Library opened: {read.Documents:N0} documents in {read.Took.TotalSeconds:0.0} s ({read.FromCache:N0} from this PC's cache); ready to build the window {clock.Elapsed.TotalSeconds:0.0} s after starting"));
+            opening.Say("Getting the screens ready…");
+            // Let that line be drawn before the UI thread gets busy building the main window.
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+
+            FinishLibrary(library);
             var model = new MainViewModel(library, settings, AppSession.Load());
             var window = new MainWindow(model);
-            MainWindow = window;
+            MainWindow = window; // before the opening window closes: the app ends when its main window does
             if (SelfTest.FolderFromArgs(e.Args) is { } testFolder)
             {
                 // Hooked before Show: a window raises Loaded during Show itself.
@@ -86,8 +117,15 @@ public partial class App : Application
                 };
             }
             window.Show();
+            opening.Close();
+            Log.Info(FormattableString.Invariant($"Start-up took {clock.Elapsed.TotalSeconds:0.0} s"));
             // The hang watch, files from Explorer, automatic backups and the welcome guide (Infrastructure/AppStartup.cs).
             AppStartup.AfterWindow(window, model, e.Args, InstanceName());
+            // Now that nothing is waiting on it: bring this PC's copy of the document files up to date.
+            LibraryChores.Queue.Async(() =>
+            {
+                if (library.SaveDocumentCache()) Log.Info("Library cache written for the next start");
+            });
         }
         catch (Exception ex)
         {
@@ -108,31 +146,34 @@ public partial class App : Application
         return $@"Local\MxU.Slides.Windows.SingleInstance.{hash}";
     }
 
-    private static LibraryStore? OpenLibrary(AppSettings settings)
+    /// <summary>This PC's copy of the library's document files (Core/Library/LibraryDocumentCache.cs). Safe to delete.</summary>
+    public static string DocumentCacheFile => Path.Combine(AppPaths.LocalRoot, "Cache", "library-documents.cache");
+
+    /// <summary>Reads the library and tops up its starter content. Runs off the UI thread: nothing here touches a window.</summary>
+    private static LibraryStore ReadLibrary(AppSettings settings, Action<int, int> progress)
     {
-        try
+        var library = new LibraryStore(settings.LibraryPath)
         {
-            var library = new LibraryStore(settings.LibraryPath) { Prober = new Broadcast.Media.MediaImportProbe() };
-            library.Load();
-            if (library.IsNew || library.Count<Core.Model.Theme>() == 0) LibrarySeeder.Seed(library);
-            else LibrarySeeder.RefreshStarterPacks(library);
-            if (library.IsNew) StarterBackgrounds.AddTo(library);
-            // The library's own fonts (decks' embedded fonts, and the ones the app ships), loaded for drawing as the Mac does at launch.
-            BundledFonts.AddTo(library.Root, BundledFonts.ShippedFolder);
-            Rendering.FontMap.ActivateStored(library.Root);
-            // Kinetic builds on theme lyrics (lines rising in turn) are Windows extras beside the themes.
-            Core.Animation.KineticText.BuildFor = new KineticExtras(library.Extras).For;
-            foreach (var problem in library.LoadProblems) Log.Warn($"Library: {problem}");
-            // Backups are made once the window is up, off the UI thread (MainViewModel.Backup.cs).
-            return library;
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Could not open the library", ex);
-            MessageBox.Show($"MxU Slides could not open its library at\n{settings.LibraryPath}\n\n{ex.Message}",
-                "MxU Slides", MessageBoxButton.OK, MessageBoxImage.Error);
-            return null;
-        }
+            Prober = new Broadcast.Media.MediaImportProbe(),
+            DocumentCacheFile = DocumentCacheFile,
+        };
+        library.Load(progress);
+        if (library.IsNew || library.Count<Core.Model.Theme>() == 0) LibrarySeeder.Seed(library);
+        else LibrarySeeder.RefreshStarterPacks(library);
+        return library;
+    }
+
+    /// <summary>What a freshly read library still needs from the UI thread: pictures drawn with WPF, and fonts.</summary>
+    private static void FinishLibrary(LibraryStore library)
+    {
+        if (library.IsNew) StarterBackgrounds.AddTo(library);
+        // The library's own fonts (decks' embedded fonts, and the ones the app ships), loaded for drawing as the Mac does at launch.
+        BundledFonts.AddTo(library.Root, BundledFonts.ShippedFolder);
+        Rendering.FontMap.ActivateStored(library.Root);
+        // Kinetic builds on theme lyrics (lines rising in turn) are Windows extras beside the themes.
+        Core.Animation.KineticText.BuildFor = new KineticExtras(library.Extras).For;
+        foreach (var problem in library.LoadProblems) Log.Warn($"Library: {problem}");
+        // Backups are made once the window is up, off the UI thread (MainViewModel.Backup.cs).
     }
 
     private void OnUiException(object sender, DispatcherUnhandledExceptionEventArgs e)
