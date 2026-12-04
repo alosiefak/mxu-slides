@@ -142,4 +142,90 @@ public class OverlayCollisionsTests
         Assert.True(OverlayCollisions.Collide(Gallery("soon.full"), bug));
         Assert.True(OverlayCollisions.Collide(Gallery("soon.full"), Gallery("speaker.clean")));
     }
+
+    // MARK: Pictures count only where they draw (a motion template is one picture the size of the screen)
+
+    private static SlideObject Picture(string id, double x, double y, double w, double h, MediaScaleMode mode = MediaScaleMode.Fit) => new()
+    {
+        Id = id, ObjectKind = SlideObjectKind.Media, Name = id, Text = "", X = x, Y = y, Width = w, Height = h, MediaId = id, MediaScaleMode = mode,
+    };
+
+    // A 16:9 picture, clear except a strap along the bottom left (as a name strap template draws).
+    private static OverlayCollisions.DrawnPart? Strap(SlideObject o) =>
+        o.MediaId == "strap" ? new OverlayCollisions.DrawnPart(new SceneSourceRect(0.08, 0.78, 0.4, 0.12), 16.0 / 9) : null;
+
+    [Fact]
+    public void AFullScreenPictureWithOneStrapOnlyTakesDownWhatTheStrapCovers()
+    {
+        // Seen on the church TV (2026-12-04): the animated name strap took the LIVE tag down with it.
+        var template = Of("template", Picture("strap", 0, 0, 1920, 1080));
+        var bug = Gallery("live.clock");
+        var speaker = Of("speaker", Box("p", 150, 850, 700, 120));
+        var corner = Of("corner", Box("p", 1500, 60, 300, 120));
+
+        // Judged by its box, the picture covers everything.
+        Assert.Equal(["bug", "speaker", "corner"], OverlayCollisions.CollidingWith(template, [Named(bug, "bug"), speaker, corner]));
+        // Judged by what it draws, only the lower third under the strap goes.
+        Assert.Equal(["speaker"], OverlayCollisions.CollidingWith(template, [Named(bug, "bug"), speaker, corner], drawnPart: Strap));
+        // And the other way round: a new lower third takes the strap down, a LIVE tag doesn't.
+        Assert.Equal(["template"], OverlayCollisions.CollidingWith(speaker, [template], drawnPart: Strap));
+        Assert.Empty(OverlayCollisions.CollidingWith(bug, [template], drawnPart: Strap));
+
+        var drawn = Assert.Single(OverlayCollisions.VisibleRects(template, drawnPart: Strap));
+        Assert.Equal((153.6, 842.4, 768, 129.6), (Math.Round(drawn.X, 1), Math.Round(drawn.Y, 1), Math.Round(drawn.Width, 1), Math.Round(drawn.Height, 1)));
+    }
+
+    private static Overlay Named(Overlay overlay, string id)
+    {
+        overlay.Id = id;
+        return overlay;
+    }
+
+    [Fact]
+    public void ThePictureIsPlacedInItsBoxTheWayItIsDrawn()
+    {
+        var frame = new SceneRect(100, 100, 800, 800);
+        var all = new OverlayCollisions.DrawnPart(new SceneSourceRect(0, 0, 1, 1), 2); // twice as wide as tall
+        // Fitted whole: 800 × 400, in the middle of the square box.
+        Assert.Equal(new SceneRect(100, 300, 800, 400), OverlayCollisions.Drawn(frame, all, MediaScaleMode.Fit));
+        // Filling the box (the default): 1600 × 800, cropped to the box.
+        Assert.Equal(frame, OverlayCollisions.Drawn(frame, all, MediaScaleMode.Fill));
+        Assert.Equal(frame, OverlayCollisions.Drawn(frame, all, null));
+        // Its right half, filling: the picture's 800–1600 px, of which the box shows 400–1200, so the box's right half.
+        var rightHalf = all with { Box = new SceneSourceRect(0.5, 0, 0.5, 1) };
+        Assert.Equal(new SceneRect(500, 100, 400, 800), OverlayCollisions.Drawn(frame, rightHalf, MediaScaleMode.Fill));
+        // Stretched: shares of the box itself.
+        Assert.Equal(new SceneRect(500, 100, 400, 800), OverlayCollisions.Drawn(frame, rightHalf, MediaScaleMode.Stretch));
+        // Scale and Blur fills the box with a blurred copy.
+        Assert.Equal(frame, OverlayCollisions.Drawn(frame, rightHalf, MediaScaleMode.ScaleAndBlur));
+    }
+
+    [Fact]
+    public void APictureWithNothingInItCollidesWithNothing()
+    {
+        var empty = Of("empty", Picture("clear", 0, 0, 1920, 1080));
+        var speaker = Of("speaker", Box("p", 150, 850, 700, 120));
+        OverlayCollisions.DrawnPart? Nothing(SlideObject o) => new OverlayCollisions.DrawnPart(new SceneSourceRect(0, 0, 0, 0), 16.0 / 9);
+        Assert.Empty(OverlayCollisions.VisibleRects(empty, drawnPart: Nothing));
+        Assert.Empty(OverlayCollisions.CollidingWith(empty, [speaker], drawnPart: Nothing));
+    }
+
+    [Fact]
+    public void TheDrawnPartIsTheBoxAroundThePixelsThatArentSeeThrough()
+    {
+        // 10 × 5 pixels, clear, with a solid block at x 2–5, y 3–4 and one faint pixel (a shadow's far edge) at 9, 0.
+        const int w = 10, h = 5;
+        var pixels = new byte[w * h * 4];
+        for (var y = 3; y <= 4; y++)
+            for (var x = 2; x <= 5; x++)
+                pixels[(y * w + x) * 4 + 3] = 255;
+        pixels[(0 * w + 9) * 4 + 3] = (byte)(OverlayCollisions.DrawnAlpha - 1);
+        var part = OverlayCollisions.DrawnPartOf(pixels, w, h);
+        Assert.Equal(new SceneSourceRect(0.2, 0.6, 0.4, 0.4), part.Box);
+        Assert.Equal(2, part.Aspect);
+
+        // Nothing drawn at all: an empty box. Pixels missing: the whole picture, to be safe.
+        Assert.Equal(new SceneSourceRect(0, 0, 0, 0), OverlayCollisions.DrawnPartOf(new byte[w * h * 4], w, h).Box);
+        Assert.Equal(new SceneSourceRect(0, 0, 1, 1), OverlayCollisions.DrawnPartOf(new byte[8], w, h).Box);
+    }
 }

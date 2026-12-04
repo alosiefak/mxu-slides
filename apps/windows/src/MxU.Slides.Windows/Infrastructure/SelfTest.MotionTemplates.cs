@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using MxU.Slides.Core.Library;
 using MxU.Slides.Core.Model;
 using MxU.Slides.Core.MotionTemplates;
 using MxU.Slides.Core.Scene;
@@ -137,6 +138,13 @@ public sealed partial class SelfTest
         var song = model.ServiceItems.FirstOrDefault(r => r.Name == "Amazing Grace");
         model.SelectedServiceItem = null;
         model.SelectedServiceItem = song;
+        // A LIVE tag in the top corner, up first. The template's overlay is one picture the size of the whole
+        // screen, clear but for its strap: it must leave the tag alone (it took it down in a live show, 2026-12-04).
+        var liveTag = LowerThirdGallery.Instantiate(LowerThirdGallery.All.Single(t => t.Id == "gallery.live.covenant"));
+        model.SaveOverlayNow(liveTag);
+        model.SelectedOverlayPack = OverlayLibrary.PackOf(liveTag);
+        model.RefreshOverlays();
+        if (model.Overlays.FirstOrDefault(t => t.Overlay.Id == liveTag.Id) is { } liveTile) model.ToggleOverlayCommand.Execute(liveTile);
         await Delay(300);
         if (model.MediaItems.FirstOrDefault(m => m.Name == "Deep Blue") is { } background) model.MediaClickedCommand.Execute(background);
         if (model.Slides.Count > 1) model.GoLiveCommand.Execute(model.Slides[1]);
@@ -155,6 +163,10 @@ public sealed partial class SelfTest
         var live = model.Show.LiveOverlays.FirstOrDefault(o => o.Id == added.Id);
         Check("it's up, as its live animation (not the still)", live is not null && live.Objects.Any(o => o.MediaId == pictureId)
             && model.MotionPlayers[pictureId] is not null);
+        Check("a LIVE tag in the far corner was up, and stays up when the template goes up", model.IsOverlayLive(liveTag.Id) && !model.Show.IsLeaving(liveTag.Id));
+        var drawnPart = model.MotionUseOf(added)?.FallbackMediaId is { Length: > 0 } stillId ? model.Media.DrawnPart(stillId) : null;
+        Check($"only the template's strap counts, not its whole picture (it draws in {drawnPart?.Box.Width:0%} × {drawnPart?.Box.Height:0%} of it, from {drawnPart?.Box.Y:0%} down)",
+            drawnPart is { Box: { Y: > 0.5, Height: > 0.02 and < 0.45 } });
         // Timed from the moment it really went up (adding it first made its still, which takes a moment).
         var up = model.MotionPlayers[pictureId]?.UpAt ?? ShowState.HostClock();
         var shown = await Until(() => model.Media.MotionFramesShown(pictureId), n => n >= 5, 10000);

@@ -2,6 +2,7 @@ using MxU.Slides.Core.Animation;
 using MxU.Slides.Core.Json;
 using MxU.Slides.Core.Library;
 using MxU.Slides.Core.Model;
+using MxU.Slides.Core.Scene;
 
 namespace MxU.Slides.Core.Tests.Library;
 
@@ -308,5 +309,26 @@ public class HouseLookTests : ScratchFolderTest
         // The other looks keep their exits (the Mac's behaviour).
         var arena = StarterPack.Arena.MakeTheme().Slides!.Single(s => s.Name == "Lyrics");
         Assert.Equal(1, AnimationSequence.AdvanceCount(arena.Objects, arena.AnimationOrder));
+    }
+
+    [Theory]
+    [MemberData(nameof(HousePacks))]
+    public void TheFullScreenVerseBoxStaysClearOfALiveTag(StarterPack pack)
+    {
+        // Seen on the church TV (2026-12-04): a verse in two languages filled its box, and its first line sat
+        // right under the LIVE tag in the corner. The box now starts lower; five lines of the verse still fit.
+        var theme = pack.MakeTheme();
+        var verse = theme.Slides!.Single(s => s.Name == "Verse + Reference").Objects.Single(o => o.Name == "Verse");
+        var box = SlideSceneBuilder.Frame(verse);
+        Assert.Equal((StarterPacks.HouseVerseTop, StarterPacks.HouseVerseBottom), (box.Y, box.Bottom));
+        foreach (var id in new[] { "live.bug", "live.clock", "live.covenant", "live.anthem" })
+        {
+            var tag = LowerThirdGallery.All.First(t => t.Id == $"gallery.{id}").Make();
+            var drawn = OverlayCollisions.VisibleRects(tag);
+            Assert.NotEmpty(drawn);
+            Assert.All(drawn, r => Assert.True(r.Bottom + 30 <= box.Y, $"{id}: the tag ends at {r.Bottom}, the verse box starts at {box.Y}"));
+        }
+        var style = SlideSceneBuilder.StyledTextFor(verse, theme, verse);
+        Assert.True(5 * style.FontSize * style.LineHeightMultiple <= box.Height);
     }
 }

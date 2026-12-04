@@ -12,6 +12,13 @@ namespace MxU.Slides.Core.Scene;
 /// never the whole canvas. An overlay is a full-canvas document, so comparing canvases would
 /// make every pair collide.
 /// </para>
+/// <para>
+/// A picture is the one thing whose box says too much. A motion template's overlay is a single
+/// picture the size of the whole canvas, clear everywhere except the strap it draws, so by its box
+/// it collided with everything and took a LIVE tag in the far corner down with it (seen on the
+/// church TV, 2026-12-04). The app can therefore say which part of a picture really has something
+/// in it (<see cref="DrawnPart"/>), and only that part counts.
+/// </para>
 /// Windows-only: the Mac stacks them. Nothing is written to a document, so the Mac never sees it.
 /// </summary>
 public static class OverlayCollisions
@@ -24,11 +31,19 @@ public static class OverlayCollisions
     public const double Sliver = 0.015;
 
     /// <summary>
+    /// The part of a picture that isn't see-through: <paramref name="Box"/> in shares (0 to 1) of the
+    /// picture, and the picture's shape, <paramref name="Aspect"/> = width ÷ height.
+    /// </summary>
+    public readonly record struct DrawnPart(SceneSourceRect Box, double Aspect);
+
+    /// <summary>
     /// The boxes of everything <paramref name="overlay"/> draws: no hidden or fully see-through
     /// objects, no empty text boxes, no mattes (a matte is only the edge another object is cut
     /// by), and an object clipped to a matte counts only where the matte lets it show.
+    /// With <paramref name="drawnPart"/>, a picture counts only where it isn't see-through.
     /// </summary>
-    public static List<SceneRect> VisibleRects(Overlay overlay, SceneSize? canvas = null)
+    /// <param name="drawnPart">For a picture object, the part of its picture that has something in it; null when unknown (its whole box counts).</param>
+    public static List<SceneRect> VisibleRects(Overlay overlay, SceneSize? canvas = null, Func<SlideObject, DrawnPart?>? drawnPart = null)
     {
         var size = canvas ?? SceneSize.Hd;
         var wiring = SlideSceneBuilder.MaskWiring(overlay.Objects);
@@ -39,6 +54,8 @@ public static class OverlayCollisions
         {
             if (o.Hidden == true || (o.Opacity ?? 1) <= 0.01 || wiring.Mattes.Contains(o.Id) || !Draws(o)) continue;
             var rect = Bounds(o, size);
+            if (drawnPart is not null && o.ObjectKind == SlideObjectKind.Media && (o.RotationDegrees ?? 0) % 360 == 0 && drawnPart(o) is { } part)
+                rect = Drawn(SlideSceneBuilder.Frame(o, null, size), part, o.MediaScaleMode);
             // Clipped inside a matte: only the part within the matte shows. (Cut *out* by one, it keeps its own box.)
             if (wiring.MaskedBy.TryGetValue(o.Id, out var mask) && !mask.Out && byId.TryGetValue(mask.Matte, out var matte))
                 rect = Intersection(rect, Bounds(matte, size));
@@ -48,25 +65,54 @@ public static class OverlayCollisions
         return rects;
     }
 
+    /// <summary>How see-through a pixel may be and still count as drawn: under a tenth is the faint far edge of a glow or a shadow.</summary>
+    public const byte DrawnAlpha = 26;
+
+    /// <summary>
+    /// The box around the pixels of a picture that aren't see-through, from its pixels as four bytes
+    /// each with alpha last (BGRA or RGBA), row after row. A picture with nothing in it gives an empty box.
+    /// </summary>
+    public static DrawnPart DrawnPartOf(ReadOnlySpan<byte> pixels, int width, int height)
+    {
+        var aspect = height > 0 ? (double)width / height : 0;
+        if (width <= 0 || height <= 0 || pixels.Length < width * height * 4) return new DrawnPart(new SceneSourceRect(0, 0, 1, 1), aspect);
+        var (left, top, right, bottom) = (width, height, -1, -1);
+        for (var y = 0; y < height; y++)
+        {
+            var row = pixels.Slice(y * width * 4, width * 4);
+            for (var x = 0; x < width; x++)
+            {
+                if (row[x * 4 + 3] < DrawnAlpha) continue;
+                if (x < left) left = x;
+                if (x > right) right = x;
+                if (y < top) top = y;
+                bottom = y;
+            }
+        }
+        if (right < 0) return new DrawnPart(new SceneSourceRect(0, 0, 0, 0), aspect);
+        return new DrawnPart(new SceneSourceRect((double)left / width, (double)top / height, (double)(right - left + 1) / width, (double)(bottom - top + 1) / height), aspect);
+    }
+
     /// <summary>True when the two overlays draw over the same part of the screen by more than a sliver.</summary>
-    public static bool Collide(Overlay a, Overlay b, SceneSize? canvas = null)
+    public static bool Collide(Overlay a, Overlay b, SceneSize? canvas = null, Func<SlideObject, DrawnPart?>? drawnPart = null)
     {
         var size = canvas ?? SceneSize.Hd;
-        return Collide(VisibleRects(a, size), VisibleRects(b, size), size);
+        return Collide(VisibleRects(a, size, drawnPart), VisibleRects(b, size, drawnPart), size);
     }
 
     /// <summary>
     /// The ids of the overlays in <paramref name="live"/> that <paramref name="incoming"/> would
     /// cover or be covered by. Never the incoming overlay itself (putting it up again replays it).
     /// </summary>
-    public static List<string> CollidingWith(Overlay incoming, IEnumerable<Overlay> live, SceneSize? canvas = null)
+    public static List<string> CollidingWith(Overlay incoming, IEnumerable<Overlay> live, SceneSize? canvas = null,
+        Func<SlideObject, DrawnPart?>? drawnPart = null)
     {
         var size = canvas ?? SceneSize.Hd;
-        var mine = VisibleRects(incoming, size);
+        var mine = VisibleRects(incoming, size, drawnPart);
         var hits = new List<string>();
         if (mine.Count == 0) return hits;
         foreach (var other in live)
-            if (other.Id != incoming.Id && Collide(mine, VisibleRects(other, size), size))
+            if (other.Id != incoming.Id && Collide(mine, VisibleRects(other, size, drawnPart), size))
                 hits.Add(other.Id);
         return hits;
     }
@@ -94,6 +140,27 @@ public static class OverlayCollisions
             SlideObjectKind.Shape => filled || outlined || !string.IsNullOrWhiteSpace(o.Text),
             _ => true, // a picture, a video or a camera fills its box
         };
+    }
+
+    /// <summary>
+    /// Where the drawn part of a picture lands on the canvas: the picture is placed in the object's
+    /// box the way the renderer places it (fitted whole, filling and cropped, or stretched), and the
+    /// part is taken from that. Scale and Blur fills the box with a blurred copy, so the whole box counts.
+    /// </summary>
+    internal static SceneRect Drawn(SceneRect frame, DrawnPart part, MediaScaleMode? mode)
+    {
+        if (mode == MediaScaleMode.ScaleAndBlur || frame.Width <= 0 || frame.Height <= 0) return frame;
+        var (w, h) = (frame.Width, frame.Height);
+        if (mode != MediaScaleMode.Stretch && part.Aspect > 0)
+        {
+            // Fit: as big as goes in the box. Fill (the default): as small as covers it.
+            var wide = frame.Height * part.Aspect;
+            w = mode == MediaScaleMode.Fit ? Math.Min(frame.Width, wide) : Math.Max(frame.Width, wide);
+            h = w / part.Aspect;
+        }
+        var (x, y) = (frame.X + (frame.Width - w) / 2, frame.Y + (frame.Height - h) / 2);
+        var box = part.Box;
+        return Intersection(new SceneRect(x + box.X * w, y + box.Y * h, box.Width * w, box.Height * h), frame);
     }
 
     /// <summary>An object's box on the canvas; turned, the upright box that holds it.</summary>

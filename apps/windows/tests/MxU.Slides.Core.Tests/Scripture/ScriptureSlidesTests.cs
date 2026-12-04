@@ -240,6 +240,62 @@ public class ScriptureSlidesTests
             }
         }
     }
+
+    // MARK: Side by side, how small the words may go (seen on the church TV, 2026-12-04)
+
+    // A stand-in measurer where size matters: the text fits while letters × font size stays within the budget.
+    private static Func<StyledText, SceneSize, bool> Budget(double budget) => (text, _) => text.String.Length * text.FontSize > budget;
+
+    [Fact]
+    public void SideBySideWordsStepDownToKeepAVerseWholeAndGoBackUpWhenItMustBeCutAnyway()
+    {
+        var (kjv, web) = (Look("kjv", "John 3:16"), Look("web", "John 3:16"));
+        var design = ScriptureSlides.Design(Theme, ScriptureLayout.FullScreen);
+        var sizes = ScriptureSlides.SideBySideScales.Select(scale => ScriptureSlides.Halves(Theme, design, scale).FontSize).ToList();
+        Assert.True(sizes[0] > sizes[1] && sizes[1] > sizes[2]);
+        var whole = Assert.Single(ScriptureSlides.Pages(kjv, Theme, new(), LongerThan(10_000), beside: web));
+        var longest = Math.Max(whole.Text.Length, whole.Beside!.Length);
+
+        // Room for it at the usual three quarters: nothing of its own.
+        Assert.Null(Assert.Single(ScriptureSlides.Pages(kjv, Theme, new(), Budget(longest * sizes[0]), beside: web)).SideBySideFontSize);
+        // Only the smallest size holds the verse whole: it is used, and the verse stays on one slide.
+        Assert.Equal(sizes[2], Assert.Single(ScriptureSlides.Pages(kjv, Theme, new(), Budget(longest * sizes[2]), beside: web)).SideBySideFontSize);
+        var deck = ScriptureSlides.Build(kjv, Theme, new(), Budget(longest * sizes[2]), beside: web);
+        Assert.All(Assert.Single(deck.Slides).Objects.Where(o => o.Name == "Verse"), o => Assert.Equal(sizes[2], o.TextStyle!.FontSize));
+
+        // No size holds it whole: it is cut whatever the size, so the words stay at their largest.
+        var cut = ScriptureSlides.Pages(kjv, Theme, new(), Budget(longest * sizes[2] - 1), beside: web);
+        Assert.True(cut.Count > 1);
+        Assert.All(cut, p => Assert.Null(p.SideBySideFontSize));
+        Assert.All(cut, p => Assert.True(Math.Max(p.Text.Length, p.Beside!.Length) * sizes[0] <= longest * sizes[2] - 1, p.Text));
+    }
+
+    [Fact]
+    public void OnAThirdSideBySideWordsNeverGoBelowThreeQuarters()
+    {
+        Assert.Equal(ScriptureSlides.SideBySideScales, ScriptureSlides.SideBySideScalesFor(ScriptureLayout.FullScreen));
+        Assert.Equal([ScriptureSlides.SideBySideScale], ScriptureSlides.SideBySideScalesFor(ScriptureLayout.LowerThird));
+        Assert.Equal([ScriptureSlides.SideBySideScale], ScriptureSlides.SideBySideScalesFor(ScriptureLayout.SideThird));
+
+        // Isaiah 9:6 in two languages on the house look's lower third: 60 pt for one language, so 45 pt for two. The
+        // smaller sizes would hold more of it, but nobody at the back could read them: the verse turns the page instead.
+        var theme = StarterPack.Covenant.MakeTheme();
+        var (kjv, web) = (Look("kjv", "Isaiah 9:6"), Look("web", "Isaiah 9:6"));
+        foreach (var layout in new[] { ScriptureLayout.LowerThird, ScriptureLayout.SideThird })
+        {
+            var options = new ScriptureSlideOptions { Layout = layout };
+            var usual = ScriptureSlides.Halves(theme, ScriptureSlides.Design(theme, layout)).FontSize;
+            var whole = Assert.Single(ScriptureSlides.Pages(kjv, theme, options, LongerThan(10_000), beside: web));
+            var longest = Math.Max(whole.Text.Length, whole.Beside!.Length);
+            // A measurer under which the verse would fit whole at 68 % (and not at 75 %).
+            var smaller = ScriptureSlides.Halves(theme, ScriptureSlides.Design(theme, layout), 0.68).FontSize;
+            Assert.True(smaller < usual);
+            var deck = ScriptureSlides.Build(kjv, theme, options, Budget(longest * smaller), beside: web);
+            Assert.True(deck.Slides.Count > 1, layout.ToString());
+            Assert.All(deck.Slides.SelectMany(s => s.Objects).Where(o => o.Name == "Verse"), o => Assert.Equal(usual, o.TextStyle!.FontSize));
+        }
+        Assert.Equal(45, ScriptureSlides.Halves(theme, ScriptureSlides.Design(theme, ScriptureLayout.LowerThird)).FontSize);
+    }
 }
 
 /// <summary>

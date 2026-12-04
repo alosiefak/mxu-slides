@@ -4,6 +4,8 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using MxU.Slides.Core.Scene;
+using MxU.Slides.Core.Animation;
 using MxU.Slides.Broadcast.Media;
 using MxU.Slides.Core.Model;
 using MxU.Slides.Core.Motion;
@@ -210,6 +212,13 @@ public sealed partial class SelfTest
         for (var i = 0; i < 150 && model.Media.Transport(key) is null && !model.Media.IsVideoFailed(key); i++) await Delay(100);
         Check("the bumper plays on the screens" + (model.Media.VideoFailureReason(key) is { } why ? $" (failed: {why})" : ""),
             model.Media.Transport(key) is { Duration.TotalSeconds: > 4.9 and < 5.1 });
+        // Left on its last frame (black, for an opener) it would hide the next background: it fades away instead.
+        Check("fired from the bin, a video that plays once is set to fade away at its end",
+            model.Show.LiveMedia.TryGetValue(LayerKind.Videos, out var firedCue) && firedCue.MediaId == bumper.Id && firedCue.EndFade == MediaEndFade.Clear);
+        var atItsEnd = MediaLooks.Expanding(model.Show.AnimatedScene(), _ => 0).AllItems
+            .Where(i => i.Render.Content is ItemContent.Media drawn && drawn.Id == bumper.Id).ToList();
+        Check("…so at its end nothing of it is left over the background", atItsEnd.Count > 0 && atItsEnd.All(i => i.Render.Opacity <= 0.001));
+        Check("…and the media item itself is unchanged (a Mac sharing the library sees no difference)", model.Library.Get<MediaItem>(bumper.Id) is { Loops: false });
         await Delay(2200);
         if (model.Outputs?[Outputs.OutputRole.Audience] is { } audience) Save(audience, "op-21-bumper-audience-screen");
         for (var i = 0; i < 50 && !editor.WarnsShowIsLive; i++) await Delay(100);

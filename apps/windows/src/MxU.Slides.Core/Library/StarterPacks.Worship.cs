@@ -44,8 +44,20 @@ public static partial class StarterPacks
     /// 2 (2026-12-04): verses at 84 pt full screen, 60 pt on the lower third and 50 pt on the side third;
     /// lyrics keep short lines whole. 3 (2026-12-04): lyrics and verses take one press of Next per slide.
     /// 4 (2026-12-04): and nothing on those slides leaves by itself (the reference line stays).
+    /// 5 (2026-12-04): the full-screen verse box starts lower (<see cref="HouseVerseTop"/>), clear of a LIVE tag.
     /// </summary>
-    public const int HouseLookRevision = 4;
+    public const int HouseLookRevision = 5;
+
+    /// <summary>
+    /// Where the house looks' full-screen verse box starts. The gallery's LIVE tags sit in the top left
+    /// corner down to y = 120, and a verse that filled its box (two languages side by side) had its first
+    /// line right under the tag, touching it (seen on the church TV, 2026-12-04). Starting 40 px lower
+    /// keeps them apart and still holds five lines of an 84 pt verse.
+    /// </summary>
+    public const double HouseVerseTop = 160;
+
+    /// <summary>Where that box ends (just above the rule and the reference line).</summary>
+    public const double HouseVerseBottom = 730;
 
     /// <summary>The whole-line floor for a theme: the house looks' own, 0 (the Mac's rule) for every other.</summary>
     public static double WholeLineFloorFor(string? themeId) =>
@@ -703,7 +715,7 @@ public static partial class StarterPacks
             };
             var center = look.Centered;
             var house = pack.IsHouseLook();
-            objects.Add(Label($"{b}.verse", "Verse", verse, house ? 130 : center ? 220 : 192, house ? 120 : 220, house ? 1660 : center ? 1480 : 1400, house ? 610 : 500, size, font, align: Align,
+            objects.Add(Label($"{b}.verse", "Verse", verse, house ? 130 : center ? 220 : 192, house ? HouseVerseTop : 220, house ? 1660 : center ? 1480 : 1400, house ? HouseVerseBottom - HouseVerseTop : 500, size, font, align: Align,
                 lineHeight: line, valign: TextVerticalAlignment.Bottom, shadow: TextShadow(20, 3), steps: [.. verseIn, .. verseOut]));
             objects.Add(Block($"{b}.rule", "Rule", center ? 920 : 192, 768, center ? 80 : 64, Elegant ? 1.5 : Anthem ? 6 : 4, fill: AccentFill(), radius: 0, steps: [.. ruleIn, .. ruleOut]));
             objects.Add(Label($"{b}.ref", "Reference", "John 3:16 (ESV)", house ? 130 : center ? 220 : 192, 790, house ? 1660 : center ? 1480 : 1400, house ? 70 : 50, house ? 42 : Elegant ? 26 : 30, look.Kicker, look.Accent,

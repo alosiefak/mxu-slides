@@ -201,9 +201,25 @@ public sealed partial class MainViewModel
         // One already on its way off is left to finish its exit (dismissing it again would cut it).
         var staying = Show.LiveOverlays.Where(o => !Show.IsLeaving(o.Id)).ToList();
         if (staying.Count == 0) return;
-        foreach (var id in OverlayCollisions.CollidingWith(incoming, staying, SlideSceneBuilder.CanvasSizeFor(Show.Live?.Presentation)))
+        foreach (var id in OverlayCollisions.CollidingWith(incoming, staying, SlideSceneBuilder.CanvasSizeFor(Show.Live?.Presentation), DrawnPartOf))
             if (staying.FirstOrDefault(o => o.Id == id) is { } other)
                 SetOverlay(other, up: false);
+    }
+
+    /// <summary>
+    /// For <see cref="MakeRoomFor"/>: the part of a picture object that has something in it, so a
+    /// picture counts only where it isn't see-through. A motion template is a picture the size of
+    /// the whole screen with one strap on it; without this it took every other overlay down
+    /// (Rendering/MediaHub.DrawnPart.cs). Null when unknown: the whole box counts, as before.
+    /// </summary>
+    private OverlayCollisions.DrawnPart? DrawnPartOf(SlideObject o)
+    {
+        // A cropped picture keeps its whole box (the measured part is of the uncropped file).
+        if (o.MediaId is not { Length: > 0 } id || o.MediaSourceRect is not null) return null;
+        // A motion template that is up shows its live animation; its still (the settled frame) says where it draws.
+        if (id.StartsWith(OverlayPicturePrefix, StringComparison.Ordinal))
+            id = Library.Get<Overlay>(id[OverlayPicturePrefix.Length..]) is { } shared && MotionUseOf(shared) is { } use ? use.FallbackMediaId ?? "" : "";
+        return id.Length == 0 ? null : Media.DrawnPart(id);
     }
 
     [RelayCommand]

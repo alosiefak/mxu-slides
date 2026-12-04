@@ -84,9 +84,20 @@ public static class ScriptureSlides
     /// <summary>
     /// Side by side, the sizes tried in turn until every verse of the passage fits its half whole: a verse cut
     /// across two slides, its last words alone on the second, reads far worse than slightly smaller words
-    /// (seen on the church TV, 2026-12-04: John 3:16 in the KJV). Only below the last is a verse cut.
+    /// (seen on the church TV, 2026-12-04: John 3:16 in the KJV). When no size keeps every verse whole, a verse is
+    /// cut and the words stay at the largest size. Only the full-screen design steps down (<see cref="SideBySideScalesFor"/>).
     /// </summary>
     public static readonly double[] SideBySideScales = [SideBySideScale, 0.68, 0.6];
+
+    /// <summary>
+    /// The sizes side-by-side words may take on <paramref name="layout"/>. Only the full-screen design
+    /// steps down (<see cref="SideBySideScales"/>): its words start large enough to spare some. A lower
+    /// third's or side third's start smaller, and below three quarters of that nobody at the back of the
+    /// room can read them (seen on the church TV, 2026-12-04: Isaiah 9:6 in two languages on the lower
+    /// third). There a long verse turns the page instead.
+    /// </summary>
+    public static IReadOnlyList<double> SideBySideScalesFor(ScriptureLayout layout) =>
+        layout == ScriptureLayout.FullScreen ? SideBySideScales : [SideBySideScale];
 
     public static string DesignName(ScriptureLayout layout) => layout switch
     {
@@ -134,12 +145,22 @@ public static class ScriptureSlides
         var scale = SideBySideScale;
         var (fits, guess) = Fitter(theme, options.Layout, overflows, sideBySide: beside is not null, scale);
         if (beside is not null)
-            foreach (var tried in SideBySideScales)
+        {
+            var whole = false;
+            foreach (var tried in SideBySideScalesFor(options.Layout))
             {
                 scale = tried;
                 (fits, guess) = Fitter(theme, options.Layout, overflows, sideBySide: true, tried);
-                if (Enumerable.Range(0, verses.Count).All(i => FitWith(fits, i, 1))) break;
+                whole = Enumerable.Range(0, verses.Count).All(i => FitWith(fits, i, 1));
+                if (whole) break;
             }
+            // No size keeps every verse whole, so one is cut whatever the size: the words stay at their largest.
+            if (!whole && scale != SideBySideScale)
+            {
+                scale = SideBySideScale;
+                (fits, guess) = Fitter(theme, options.Layout, overflows, sideBySide: true, scale);
+            }
+        }
         double? sideSize = beside is null || scale == SideBySideScale ? null : Halves(theme, Design(theme, options.Layout), scale).FontSize;
         bool Fit(int at, int n, Func<string, bool> test) => FitWith(test, at, n);
         var pages = new List<ScripturePage>();

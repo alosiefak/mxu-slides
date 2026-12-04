@@ -90,7 +90,8 @@ public sealed partial class MainViewModel
     /// </summary>
     public void FireMedia(MediaItem item, string? serviceItemId = null)
     {
-        var cue = MediaCueRouting.Dropped(item);
+        // A video that plays once fades away at its end, so its last frame doesn't stay over the background (Core/Scene/FiredVideoEnding.cs).
+        var cue = FiredVideoEnding.Applied(MediaCueRouting.Dropped(item), item);
         var layer = SlideSceneBuilder.LayerKindOf(cue.Layer);
         // For a backup computer: the media, and the preset switches and actions it sets off as its effects.
         using var effects = FiredWithEffects(new ApiFireEvent { Kind = ApiFireEvent.Kinds.Media, Id = item.Id, ServiceItemId = serviceItemId, Layer = layer.Raw() });
