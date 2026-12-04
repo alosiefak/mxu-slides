@@ -43,8 +43,9 @@ public static partial class StarterPacks
     /// new ones (<see cref="LibrarySeeder.RefreshHouseLooks"/>; designs edited by hand are kept).
     /// 2 (2026-12-04): verses at 84 pt full screen, 60 pt on the lower third and 50 pt on the side third;
     /// lyrics keep short lines whole. 3 (2026-12-04): lyrics and verses take one press of Next per slide.
+    /// 4 (2026-12-04): and nothing on those slides leaves by itself (the reference line stays).
     /// </summary>
-    public const int HouseLookRevision = 3;
+    public const int HouseLookRevision = 4;
 
     /// <summary>The whole-line floor for a theme: the house looks' own, 0 (the Mac's rule) for every other.</summary>
     public static double WholeLineFloorFor(string? themeId) =>
@@ -407,11 +408,31 @@ public static partial class StarterPacks
                 FromOverlay(CallToActionSide($"{ThemeId}.ctaSide"), "ctaSide", "Call to Action (Side Third)", "Side Thirds"),
             ]);
             slides.AddRange(PhotoDesigns("Side Thirds"));
+            if (pack.IsHouseLook()) foreach (var slide in slides) StayingUntilTheNextSlide(slide);
             return new Theme
             {
                 Id = ThemeId, Name = pack.Title(), FontFamily = look.Body, FontSize = 72,
                 TextColorHex = look.Ink, BackgroundColorHex = look.Backdrop, Slides = slides,
             };
+        }
+
+        /// <summary>
+        /// A house look's lyric and verse slide designs have no exits at all. Every clicked exit is a press of
+        /// Next of its own, and once the words' exit is gone, the rule's, plate's and reference's exits that
+        /// were chained to it would play straight after their entrances and leave the words alone (seen on the
+        /// TV, 2026-12-04: the reference line vanished). The slide transition takes everything away instead.
+        /// </summary>
+        private static void StayingUntilTheNextSlide(Slide slide)
+        {
+            if (!slide.Name.StartsWith("Lyrics", StringComparison.Ordinal) && !slide.Name.StartsWith("Verse", StringComparison.Ordinal)) return;
+            var exits = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var o in slide.Objects.Where(o => o.AnimationSteps is not null))
+            {
+                foreach (var st in o.AnimationSteps!.Where(st => st.Kind == AnimationKind.Out)) exits.Add(st.Id);
+                o.AnimationSteps = [.. o.AnimationSteps!.Where(st => st.Kind != AnimationKind.Out)];
+                if (o.AnimationSteps.Count == 0) o.AnimationSteps = null;
+            }
+            slide.AnimationOrder = slide.AnimationOrder?.Where(id => !exits.Contains(id)).ToList();
         }
 
         public List<Overlay> MakeOverlays()

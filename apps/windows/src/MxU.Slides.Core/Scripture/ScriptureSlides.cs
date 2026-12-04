@@ -34,6 +34,12 @@ public sealed record ScripturePage(string Text, string Reference, VerseRef First
 
     /// <summary>With <see cref="ReferenceFontSize"/>, the design's letter spacing made smaller to match (null when it has none).</summary>
     public double? ReferenceTracking { get; init; }
+
+    /// <summary>
+    /// Side by side, the font size of both translations' words on this slide (the whole passage shares one);
+    /// null for one translation, or the design's usual side-by-side size (<see cref="ScriptureSlides.SideBySideScale"/>).
+    /// </summary>
+    public double? SideBySideFontSize { get; init; }
 }
 
 /// <summary>
@@ -75,6 +81,13 @@ public static class ScriptureSlides
     /// </summary>
     public const double SideBySideScale = 0.75;
 
+    /// <summary>
+    /// Side by side, the sizes tried in turn until every verse of the passage fits its half whole: a verse cut
+    /// across two slides, its last words alone on the second, reads far worse than slightly smaller words
+    /// (seen on the church TV, 2026-12-04: John 3:16 in the KJV). Only below the last is a verse cut.
+    /// </summary>
+    public static readonly double[] SideBySideScales = [SideBySideScale, 0.68, 0.6];
+
     public static string DesignName(ScriptureLayout layout) => layout switch
     {
         ScriptureLayout.LowerThird => LowerThirdDesign,
@@ -108,7 +121,6 @@ public static class ScriptureSlides
     public static IReadOnlyList<ScripturePage> Pages(PassageText passage, Theme? theme, ScriptureSlideOptions options,
         Func<StyledText, SceneSize, bool>? overflows = null, PassageText? beside = null)
     {
-        var (fits, guess) = Fitter(theme, options.Layout, overflows, sideBySide: beside is not null);
         var verses = passage.Verses;
         // A no-break space (U+00A0) keeps a verse number with its first word.
         string Words(VerseRef at, string text) => options.VerseNumbers ? $"{Superscript(at.Verse)} {text}" : text;
@@ -117,7 +129,19 @@ public static class ScriptureSlides
         // own words for them, and nothing for one it leaves out.
         var twins = beside?.Verses.ToDictionary(v => v.Ref, v => v.Text);
         var others = twins is null ? null : verses.Select(v => twins.TryGetValue(v.Ref, out var t) ? Words(v.Ref, t) : "").ToList();
-        bool Fit(int at, int n, Func<string, bool> test) => test(Join(texts, at, n)) && (others is null || test(Join(others, at, n)));
+        bool FitWith(Func<string, bool> test, int at, int n) => test(Join(texts, at, n)) && (others is null || test(Join(others, at, n)));
+        // Side by side: the largest size at which every verse fits its half whole (SideBySideScales).
+        var scale = SideBySideScale;
+        var (fits, guess) = Fitter(theme, options.Layout, overflows, sideBySide: beside is not null, scale);
+        if (beside is not null)
+            foreach (var tried in SideBySideScales)
+            {
+                scale = tried;
+                (fits, guess) = Fitter(theme, options.Layout, overflows, sideBySide: true, tried);
+                if (Enumerable.Range(0, verses.Count).All(i => FitWith(fits, i, 1))) break;
+            }
+        double? sideSize = beside is null || scale == SideBySideScale ? null : Halves(theme, Design(theme, options.Layout), scale).FontSize;
+        bool Fit(int at, int n, Func<string, bool> test) => FitWith(test, at, n);
         var pages = new List<ScripturePage>();
         var at = 0;
         while (at < verses.Count)
@@ -133,6 +157,7 @@ public static class ScriptureSlides
                     pages.Add(new ScripturePage(parts.ElementAtOrDefault(i) ?? "", reference, verses[at].Ref, verses[at].Ref)
                     {
                         Beside = twinParts is null ? null : twinParts.ElementAtOrDefault(i) ?? "",
+                        SideBySideFontSize = sideSize,
                     });
                 at++;
                 continue;
@@ -145,6 +170,7 @@ public static class ScriptureSlides
             pages.Add(new ScripturePage(Join(texts, at, count), ReferenceLine(passage, covered, beside), covered[0], covered[^1])
             {
                 Beside = others is null ? null : Join(others, at, count),
+                SideBySideFontSize = sideSize,
             });
             at += count;
         }
@@ -182,7 +208,7 @@ public static class ScriptureSlides
             if (sections.Count == 0 || sections[^1].Name != chapter)
                 sections.Add(new PresentationSection { Id = LibraryStore.NewId(), Name = chapter });
             var objects = halves is { } two
-                ? [Placed(Text("Verse", page.Text), two.First, two.FontSize), Placed(Text("Verse", page.Beside ?? ""), two.Second, two.FontSize)]
+                ? [Placed(Text("Verse", page.Text), two.First, page.SideBySideFontSize ?? two.FontSize), Placed(Text("Verse", page.Beside ?? ""), two.Second, page.SideBySideFontSize ?? two.FontSize)]
                 : new List<SlideObject> { Text("Verse", page.Text) };
             if (options.ShowReference)
             {
@@ -255,12 +281,12 @@ public static class ScriptureSlides
     /// whose halves would be too narrow for more than a word or two a line), and the font size each
     /// half's words get (<see cref="SideBySideScale"/> of the design's).
     /// </summary>
-    public static (SceneRect First, SceneRect Second, double FontSize) Halves(Theme? theme, Slide? design)
+    public static (SceneRect First, SceneRect Second, double FontSize) Halves(Theme? theme, Slide? design, double scale = SideBySideScale)
     {
         var box = VerseBox(design);
         var frame = box is null ? NoDesignFrame : SlideSceneBuilder.Frame(box);
         var size = box is null ? NoDesignFontSize : SlideSceneBuilder.StyledTextFor(box, theme, box).FontSize;
-        var fontSize = Math.Round(size * SideBySideScale);
+        var fontSize = Math.Round(size * scale);
         if (frame.Width >= frame.Height * 2)
         {
             var gutter = Math.Round(frame.Width * 0.05);
@@ -395,7 +421,7 @@ public static class ScriptureSlides
     /// (<see cref="Halves"/>). With no theme or design, a 1920×1080 slide's middle at 64 pt.
     /// </summary>
     private static (Func<string, bool> Fits, Func<string, bool> Guess) Fitter(Theme? theme, ScriptureLayout layout,
-        Func<StyledText, SceneSize, bool>? overflows, bool sideBySide)
+        Func<StyledText, SceneSize, bool>? overflows, bool sideBySide, double sideScale = SideBySideScale)
     {
         var design = Design(theme, layout);
         var box = VerseBox(design);
@@ -404,7 +430,7 @@ public static class ScriptureSlides
         if (sideBySide)
         {
             // Measured exactly as Build places it: the first half's box, with its font size.
-            var (half, _, fontSize) = Halves(theme, design);
+            var (half, _, fontSize) = Halves(theme, design, sideScale);
             Placed(probe, half, fontSize);
             frame = new SceneSize(half.Width, half.Height);
         }

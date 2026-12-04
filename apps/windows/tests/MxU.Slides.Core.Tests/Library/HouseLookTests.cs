@@ -300,7 +300,11 @@ public class HouseLookTests : ScratchFolderTest
         var designs = pack.MakeTheme().Slides!.Where(s => s.Name.StartsWith("Lyrics", StringComparison.Ordinal) || s.Name.StartsWith("Verse", StringComparison.Ordinal)).ToList();
         Assert.True(designs.Count >= 6, $"{pack}: only {designs.Count} lyric and verse designs");
         foreach (var design in designs)
+        {
             Assert.True(AnimationSequence.AdvanceCount(design.Objects, design.AnimationOrder) == 0, $"{pack}/{design.Name} takes extra presses");
+            // …and nothing on it leaves by itself (the reference line once faded out right after it came in).
+            Assert.DoesNotContain(design.Objects.SelectMany(o => o.AnimationSteps ?? []), st => st.Kind == AnimationKind.Out);
+        }
         // The other looks keep their exits (the Mac's behaviour).
         var arena = StarterPack.Arena.MakeTheme().Slides!.Single(s => s.Name == "Lyrics");
         Assert.Equal(1, AnimationSequence.AdvanceCount(arena.Objects, arena.AnimationOrder));
