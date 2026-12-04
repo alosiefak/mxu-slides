@@ -45,6 +45,9 @@ public sealed partial class MainViewModel
                 usage.Load();
                 OnUi(() => RefreshLibrary());
             });
+            // Search keeps its own copy of every song's words. Made here, in the background, the first
+            // key typed into the search box doesn't have to wait for it (a second with 4,500 songs).
+            LibraryChores.Queue.Async(catalog.WarmSearch);
             return catalog;
         }
     }
@@ -165,13 +168,13 @@ public sealed partial class MainViewModel
         var selectedId = SelectedLibraryEntry?.Presentation.Id;
         var rows = new List<object>();
         var query = LibrarySearch.Trim();
-        var presentations = Library.All<Presentation>().ToDictionary(p => p.Id);
         if (query.Length > 0)
         {
             var hits = Catalog.Search(query, new LibrarySearchFilters(SearchKinds(), LibraryFavoritesOnly, LibraryTag));
             foreach (var hit in hits)
             {
-                if (hit.Entry.IsPresentation && presentations.TryGetValue(hit.Entry.Id, out var p))
+                // Looked up one by one: a search shows 200 at most, and this runs on every key typed.
+                if (hit.Entry.IsPresentation && Library.Get<Presentation>(hit.Entry.Id) is { } p)
                     rows.Add(new LibraryEntryViewModel(p) { Entry = hit.Entry, Snippet = hit.Snippet, MatchNote = MatchNote(hit, p), ShowsFolder = true });
                 else if (!hit.Entry.IsPresentation)
                     rows.Add(new LibraryMediaHitViewModel(hit.Entry, MediaDetail(hit.Entry), hit.Field));
@@ -180,6 +183,7 @@ public sealed partial class MainViewModel
         }
         else
         {
+            var presentations = Library.All<Presentation>().ToDictionary(p => p.Id);
             var entries = Catalog.Presentations().Where(AdmitsKind).ToList();
             if (LibraryFavoritesOnly) entries = entries.Where(e => e.Favorite).ToList();
             if (LibraryTag is { } tag) entries = entries.Where(e => e.Tags.Contains(tag, StringComparer.OrdinalIgnoreCase)).ToList();

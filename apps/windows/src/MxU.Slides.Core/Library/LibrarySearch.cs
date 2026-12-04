@@ -118,7 +118,7 @@ public static class LibrarySearch
         foreach (var (entry, index) in items)
         {
             if (!filters.Admits(entry)) continue;
-            var tags = entry.Tags.SelectMany(Words).ToArray();
+            var tags = entry.Tags.Count == 0 ? [] : entry.Tags.SelectMany(Words).ToArray();
             if (Rank(tokens, whole, digits, index, tags) is not { } rank) continue;
             hits.Add(new LibrarySearchHit(entry, rank.Field, rank.Field == SearchField.Lyrics ? Snippet(tokens, whole, index) : null, rank.Tier));
         }
@@ -142,16 +142,27 @@ public static class LibrarySearch
         if (AllIn(tokens, tags)) return (SearchField.Tag, 5);
         if (AllIn(tokens, index.FileNameWords)) return (SearchField.FileName, 6);
         // The words of a phrase standing together in one line beat the same words scattered about.
-        if (index.NormalizedLines.Any(line => (" " + line).Contains(" " + whole, StringComparison.Ordinal))) return (SearchField.Lyrics, 7);
+        foreach (var line in index.NormalizedLines)
+            if (HasPhrase(line, whole)) return (SearchField.Lyrics, 7);
         if (AllIn(tokens, index.LyricWords)) return (SearchField.Lyrics, 8);
         // Every word is somewhere, but spread over the title, the author, the words…
-        var everything = index.NameWords.Concat(index.AuthorWords).Concat(tags).Concat(index.FileNameWords).Concat(index.LyricWords).ToArray();
-        if (AllIn(tokens, everything))
+        // (Checked list by list, with nothing new made: this runs for every item that doesn't match,
+        // on every key typed, and with thousands of songs a joined-up copy each time was the slow part.)
+        var inLyrics = false;
+        foreach (var token in tokens)
         {
-            var field = tokens.Any(t => Begins(t, index.LyricWords)) ? SearchField.Lyrics : SearchField.Name;
-            return (field, 9);
+            if (Begins(token, index.LyricWords)) inLyrics = true;
+            else if (!Begins(token, index.NameWords) && !Begins(token, index.AuthorWords) && !Begins(token, tags) && !Begins(token, index.FileNameWords)) return null;
         }
-        return null;
+        return (inLyrics ? SearchField.Lyrics : SearchField.Name, 9);
+    }
+
+    /// <summary>True when <paramref name="phrase"/> is in <paramref name="line"/> starting at the start of a word.</summary>
+    private static bool HasPhrase(string line, string phrase)
+    {
+        for (var at = line.IndexOf(phrase, StringComparison.Ordinal); at >= 0; at = line.IndexOf(phrase, at + 1, StringComparison.Ordinal))
+            if (at == 0 || line[at - 1] == ' ') return true;
+        return false;
     }
 
     private static bool AllIn(string[] tokens, string[] words) => words.Length > 0 && tokens.All(t => Begins(t, words));
@@ -171,7 +182,7 @@ public static class LibrarySearch
     {
         var at = -1;
         for (var i = 0; i < index.NormalizedLines.Count && at < 0; i++)
-            if ((" " + index.NormalizedLines[i]).Contains(" " + whole, StringComparison.Ordinal)) at = i;
+            if (HasPhrase(index.NormalizedLines[i], whole)) at = i;
         for (var i = 0; i < index.NormalizedLines.Count && at < 0; i++)
             if (Begins(tokens[0], index.NormalizedLines[i].Split(' '))) at = i;
         if (at < 0) return null;

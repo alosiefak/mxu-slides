@@ -49,6 +49,16 @@ public sealed class LibraryCatalog
     public IReadOnlyList<LibraryEntry> Audio() => [.. Store.All<AudioItem>().Select(Entry)];
 
     /// <summary>
+    /// Works out every song's and presentation's search words ahead of the first search (the app
+    /// does this on a background thread once the library is open). Anything saved later is worked
+    /// out again when it's next searched, as before.
+    /// </summary>
+    public void WarmSearch()
+    {
+        foreach (var presentation in Store.All<Presentation>()) Index.For(presentation);
+    }
+
+    /// <summary>
     /// Searches every song, presentation, media item and piece of music (as many kinds as
     /// <paramref name="filters"/> lets through). See <see cref="LibrarySearch"/> for the rules.
     /// </summary>
