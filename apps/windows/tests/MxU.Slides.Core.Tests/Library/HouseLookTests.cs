@@ -290,4 +290,19 @@ public class HouseLookTests : ScratchFolderTest
         // The other look, untouched, is still the build's own.
         Assert.True(MxuJson.StructurallyEqual(VerseStyle(StarterPack.Covenant.MakeTheme()), VerseStyle(library.Get<Theme>(StarterPack.Covenant.ThemeId())!)));
     }
+
+    [Theory]
+    [MemberData(nameof(HousePacks))]
+    public void ALyricOrVerseSlideTakesOnePressOfNext(StarterPack pack)
+    {
+        // Seen live (2026-12-04): each press first played the words' exit and left a blank screen;
+        // a second press was needed to reach the next slide. The house looks' word designs have no builds.
+        var designs = pack.MakeTheme().Slides!.Where(s => s.Name.StartsWith("Lyrics", StringComparison.Ordinal) || s.Name.StartsWith("Verse", StringComparison.Ordinal)).ToList();
+        Assert.True(designs.Count >= 6, $"{pack}: only {designs.Count} lyric and verse designs");
+        foreach (var design in designs)
+            Assert.True(AnimationSequence.AdvanceCount(design.Objects, design.AnimationOrder) == 0, $"{pack}/{design.Name} takes extra presses");
+        // The other looks keep their exits (the Mac's behaviour).
+        var arena = StarterPack.Arena.MakeTheme().Slides!.Single(s => s.Name == "Lyrics");
+        Assert.Equal(1, AnimationSequence.AdvanceCount(arena.Objects, arena.AnimationOrder));
+    }
 }

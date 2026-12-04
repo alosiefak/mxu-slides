@@ -42,9 +42,9 @@ public static partial class StarterPacks
     /// Goes up whenever Covenant's or Anthem's designs change, so libraries that already hold them get the
     /// new ones (<see cref="LibrarySeeder.RefreshHouseLooks"/>; designs edited by hand are kept).
     /// 2 (2026-12-04): verses at 84 pt full screen, 60 pt on the lower third and 50 pt on the side third;
-    /// lyrics keep short lines whole.
+    /// lyrics keep short lines whole. 3 (2026-12-04): lyrics and verses take one press of Next per slide.
     /// </summary>
-    public const int HouseLookRevision = 2;
+    public const int HouseLookRevision = 3;
 
     /// <summary>The whole-line floor for a theme: the house looks' own, 0 (the Mac's rule) for every other.</summary>
     public static double WholeLineFloorFor(string? themeId) =>
@@ -286,6 +286,14 @@ public static partial class StarterPacks
         }
 
         /// <summary>Words leaving: a short lift and fade (a blur for the serif look).</summary>
+        /// <summary>
+        /// The words leaving a lyric or verse design. In the house looks there is none: every Out step is a
+        /// press of its own (AnimationSequence.AdvanceCount), so with one each lyric slide took two presses of
+        /// Next, the first leaving a blank screen (seen live on 2026-12-04). The slide transition changes the
+        /// words instead, one press per slide, as volunteers used to OpenLP expect. The other looks keep theirs.
+        /// </summary>
+        private List<AnimationStep> WordsOut(string id) => pack.IsHouseLook() ? [] : TextOut(id);
+
         private List<AnimationStep> TextOut(string id, AnimationTrigger trigger = AnimationTrigger.OnClick, double? delay = null) => look.Motion switch
         {
             Motion.Focus => [Step(id, AnimationKind.Out, StepAnimation.Blur, trigger, delay, 0.6, AnimationRamp.In, true, amount: 16)],
@@ -352,10 +360,27 @@ public static partial class StarterPacks
 
         public Theme MakeTheme()
         {
-            Slide FromOverlay(Overlay overlay, string item, string name, string folder) => new()
+            Slide FromOverlay(Overlay overlay, string item, string name, string folder)
             {
-                Id = $"{ThemeId}.{item}", Name = name, Objects = overlay.Objects, AnimationOrder = overlay.AnimationOrder, Folder = folder,
-            };
+                // Used as a slide, a house look's lyric or verse third drops its words' clicked exit (see WordsOut):
+                // one press of Next per slide. As an overlay it keeps it, to leave when it is taken down.
+                if (pack.IsHouseLook() && (item.StartsWith("lyrics", StringComparison.Ordinal) || item.StartsWith("verse", StringComparison.Ordinal)))
+                {
+                    var exits = overlay.Objects.SelectMany(o => o.AnimationSteps ?? [])
+                        .Where(st => st.Kind == AnimationKind.Out && st.Trigger == AnimationTrigger.OnClick && (st.Id.EndsWith(".text.out", StringComparison.Ordinal) || st.Id.EndsWith(".verse.out", StringComparison.Ordinal)))
+                        .Select(st => st.Id).ToHashSet(StringComparer.Ordinal);
+                    foreach (var o in overlay.Objects.Where(o => o.AnimationSteps is not null))
+                    {
+                        o.AnimationSteps = [.. o.AnimationSteps!.Where(st => !exits.Contains(st.Id))];
+                        if (o.AnimationSteps.Count == 0) o.AnimationSteps = null;
+                    }
+                    overlay.AnimationOrder = overlay.AnimationOrder?.Where(id => !exits.Contains(id)).ToList();
+                }
+                return new()
+                {
+                    Id = $"{ThemeId}.{item}", Name = name, Objects = overlay.Objects, AnimationOrder = overlay.AnimationOrder, Folder = folder,
+                };
+            }
             var slides = new List<Slide>
             {
                 LyricsSlide(), PointsSlide(), SectionTitleSlide(), VerseSlide(), PointSlide(), QuoteSlide(),
@@ -521,7 +546,7 @@ public static partial class StarterPacks
         {
             var b = $"{ThemeId}.lyrics";
             var textIn = TextIn($"{b}.text.in", AnimationTrigger.WithPrevious, 0);
-            var textOut = TextOut($"{b}.text.out");
+            var textOut = WordsOut($"{b}.text.out");
             var (x, y, w, h) = pack switch
             {
                 StarterPack.Arena => (140.0, 140.0, 1640.0, 800.0),
@@ -621,7 +646,7 @@ public static partial class StarterPacks
         {
             var b = $"{ThemeId}.verse";
             var verseIn = TextIn($"{b}.verse.in", AnimationTrigger.WithPrevious, 0);
-            var verseOut = TextOut($"{b}.verse.out");
+            var verseOut = WordsOut($"{b}.verse.out");
             var ruleIn = RuleIn($"{b}.rule.in", delay: -0.4, edge: look.Centered ? AnimationEdge.Right : AnimationEdge.Left, duration: 0.5);
             var ruleOut = RuleOut($"{b}.rule.out");
             var refIn = TextIn($"{b}.ref.in", AnimationTrigger.WithPrevious, 0.15, rise: 14);
