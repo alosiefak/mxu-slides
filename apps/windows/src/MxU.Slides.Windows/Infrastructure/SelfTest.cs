@@ -288,6 +288,7 @@ public sealed partial class SelfTest(MainWindow window, MainViewModel model, str
             await Section("OpenLp", OpenLpCheck);
             await Section("Responsiveness", ResponsivenessCheck);
             await Section("Bibles", BiblesCheck);
+            await Section("LiveShow", LiveShowCheck);
         }
         catch (Exception ex)
         {

@@ -74,6 +74,7 @@ public sealed class BibleWindow : Window
 
         goLive = EditorKit.Button("Show  ⏎", () => GoLive(null), "Put the slide on screen now (Enter)", accent: true);
         goLive.MinWidth = 96;
+        ShowButtons.AnswerOnPress(goLive);
         addButton = EditorKit.Button("Add to Service", () => Keep(toService: true), "Save the passage as a presentation and add it to the service");
         saveButton = EditorKit.Button("Save", () => Keep(toService: false), "Save the passage as a presentation in the library");
 
@@ -164,6 +165,7 @@ public sealed class BibleWindow : Window
         var footer = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
         var clear = EditorKit.Button("Clear  F2", () => main.ClearSlideCommand.Execute(null), "Take the slide off the screen (F2)");
         clear.Margin = new Thickness(0);
+        ShowButtons.AnswerOnPress(clear);
         DockPanel.SetDock(clear, Dock.Right);
         footer.Children.Add(clear);
         footer.Children.Add(liveDot);
@@ -196,6 +198,8 @@ public sealed class BibleWindow : Window
         var previous = EditorKit.Button("◀", () => model.Step(-1), "Previous slide or verse (↑, PageUp)");
         var next = EditorKit.Button("▶", () => model.Step(+1), "Next slide or verse (↓, PageDown)");
         previous.MinWidth = next.MinWidth = 44;
+        ShowButtons.AnswerOnPress(previous);
+        ShowButtons.AnswerOnPress(next);
         DockPanel.SetDock(goLive, Dock.Right);
         goLive.Margin = new Thickness(0);
         buttons.Children.Add(goLive);
@@ -572,6 +576,7 @@ public sealed class BibleWindow : Window
 
     private async void GoLive(int? page)
     {
+        Infrastructure.Log.Info($"Bible: Show ({model.Layout}, {model.Translation.Abbreviation})");
         // Ready for the next reference: typing replaces what's there.
         box.Focus();
         box.SelectAll();

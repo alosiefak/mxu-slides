@@ -294,6 +294,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private void ClearAll()
     {
+        Log.Info("Live: clear all");
         Fired(new ApiFireEvent { Kind = ApiFireEvent.Kinds.ClearAll });
         Actions.CancelPendingDelayedActions();
         var swept = ClearAllScope.Swept(ClearAllSkips);
@@ -335,7 +336,11 @@ public sealed partial class MainViewModel
     /// <param name="fired">The function an operator cleared ("slides", "media"…), told to a backup computer.</param>
     private void Clear(Action clear, bool settle = true, string? fired = null)
     {
-        if (fired is not null) Fired(new ApiFireEvent { Kind = ApiFireEvent.Kinds.Clear, Clear = new ApiClearCommand(Function: fired) });
+        if (fired is not null)
+        {
+            Log.Info($"Live: clear {fired}");
+            Fired(new ApiFireEvent { Kind = ApiFireEvent.Kinds.Clear, Clear = new ApiClearCommand(Function: fired) });
+        }
         // A clear cuts through a waiting hand-off, as on the Mac.
         if (settle) SettlePending();
         clear();

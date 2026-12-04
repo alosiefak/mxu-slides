@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MxU.Slides.Core.Scene;
+using MxU.Slides.Windows.Infrastructure;
 
 namespace MxU.Slides.Windows.ViewModels;
 
@@ -72,6 +73,8 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private void ClearButton(ClearButtonViewModel? button)
     {
+        // In the log, so a click that "did nothing" can be told from one that never arrived.
+        Log.Info($"Clear button: {button?.Name ?? "none"}");
         if (button?.Function is { } function) ClearFunction(function);
         else if (button?.Layer is { } layer) ClearLayer(layer);
     }
