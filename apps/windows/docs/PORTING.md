@@ -450,6 +450,12 @@ The Mac's tests for the files in these four tables are ported with them. Each ph
   - `ViewModels/MainViewModel.Bibles.cs`, `Views/AddBibleWindow.cs`, `Infrastructure/AppPaths.cs` (`BiblesDirectory`), `Infrastructure/SelfTest.Bibles.cs`.
   - Nothing is stored in shared documents or Windows extras; an added Bible's text stays in `%LOCALAPPDATA%\MxU Slides\Bibles`.
   - Changes to files already listed: `Views/BibleWindow.cs` (the + button, pickers refilled, About's Remove and Add a Bible…), `ViewModels/ScriptureViewModel.cs` (follows added and removed Bibles; the translation's book names in the status and headings), `ViewModels/MainViewModel.Assistant.cs` (reads the added Bibles first), `Core/Scripture/ScriptureSlides.cs` and `PassageReference.cs` (book names per translation; accents in typed names), `Core/Scripture/BibleSearch.cs` (words compared without marks), `Infrastructure/SelfTest.cs` (one `Section` line).
+- **Phase 18, fixes from a live show on the church TV** (sections 68, 69, 70; the Mac has no twin).
+  - Overlays that make room: `Core/Scene/OverlayCollisions.cs`, `MainViewModel.MakeRoomFor` (in `ViewModels/MainViewModel.Overlays.cs`), `Views/ShowButtons.cs` (buttons that act on the press). Tests: `OverlayCollisionsTests.cs`; self-test `Infrastructure/SelfTest.LiveShow.cs`.
+  - Opening quickly: `Core/Library/LibraryDocumentCache.cs` (a Windows-only copy of the library's files in `%LOCALAPPDATA%\MxU Slides\Cache`), `Core/Library/LibraryStore.Loading.cs` (parallel load), `Views/OpeningWindow.cs`. Tests: `LibraryDocumentCacheTests.cs`; self-test `Infrastructure/SelfTest.BigLibrary.cs`.
+  - Words for the back of the hall: `LibrarySeeder.RefreshHouseLooks` (`windows-house-looks.txt` beside the library), `StarterPacks.HouseLookRevision`, `StarterPacks.HouseWholeLineFloor` and `StyledText.WholeLineFloor` (screen-only, never saved), `TextLayout.WholeLinesIfTheyFit`.
+  - Nothing new is stored in shared documents.
+  - Changes to files already listed: `App.xaml.cs` (library read off the UI thread), `Core/Library/LibraryStore.cs`, `LibrarySearch.cs`, `LibraryCatalog.cs`, `Core/Library/StarterPacks.Worship.cs` (verse sizes), `Core/Scene/SceneModel.cs`, `SlideSceneBuilder.cs`, `Rendering/TextLayout.cs`, `Views/LiveShowControls.xaml`, `Views/BibleWindow.cs`, `ViewModels/MainViewModel.Clear.cs` and `.Live.cs` (log lines), `Infrastructure/SelfTest.cs` (two `Section` lines).
 
 ## Not ported yet, not done, not verified
 
