@@ -172,6 +172,8 @@ public sealed partial class MainViewModel
     /// </summary>
     private void SetOverlay(Overlay overlay, bool up)
     {
+        if (up) MakeRoomFor(overlay);
+        Log.Info($"Live: overlay \"{overlay.Name}\" {(up ? "up" : "down")}");
         Fired(new ApiFireEvent { Kind = up ? ApiFireEvent.Kinds.Overlay : ApiFireEvent.Kinds.DismissOverlay, Id = overlay.Id });
         var now = ShowState.HostClock();
         // A motion template goes up as its live animation (MainViewModel.MotionTemplates.cs).
@@ -184,6 +186,24 @@ public sealed partial class MainViewModel
             foreach (var mediaId in Core.Automation.VideoRestarts.OnOverlayFired(overlay, Library.Get<MediaItem>))
                 RestartVideo(mediaId);
         MarkLiveOverlays();
+    }
+
+    /// <summary>
+    /// Takes down the live overlays that <paramref name="incoming"/> would land on top of, each
+    /// with its normal exit, so two lower thirds never show through each other. Overlays in
+    /// another part of the screen (a LIVE bug in a corner) stay up. Every way of putting an
+    /// overlay up comes through <see cref="SetOverlay"/>, so the tiles, the gallery's "Add and go
+    /// live", shortcuts, slide actions, MIDI and the remote all follow the one rule
+    /// (Core/Scene/OverlayCollisions.cs).
+    /// </summary>
+    private void MakeRoomFor(Overlay incoming)
+    {
+        // One already on its way off is left to finish its exit (dismissing it again would cut it).
+        var staying = Show.LiveOverlays.Where(o => !Show.IsLeaving(o.Id)).ToList();
+        if (staying.Count == 0) return;
+        foreach (var id in OverlayCollisions.CollidingWith(incoming, staying, SlideSceneBuilder.CanvasSizeFor(Show.Live?.Presentation)))
+            if (staying.FirstOrDefault(o => o.Id == id) is { } other)
+                SetOverlay(other, up: false);
     }
 
     [RelayCommand]
