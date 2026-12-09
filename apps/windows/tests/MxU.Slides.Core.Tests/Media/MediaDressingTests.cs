@@ -53,6 +53,17 @@ public class MediaDressingTests : ScratchFolderTest
     }
 
     [Fact]
+    public void ABlendOnlySetsTheBlendAndKeepsThePictureWhereItWas()
+    {
+        var scene = SceneWith(("leak", new ItemContent.Media("m1", SceneMediaScaleMode.Fill)));
+        var item = MediaDressing.Dress(scene, _ => new MediaDress(null, MediaLook.Default with { Blend = MediaLookBlend.Screen }))[LayerKind.LoopingVideos].Items[0];
+        Assert.Equal(SceneBlendMode.Screen, item.Render.BlendMode);
+        Assert.Equal(scene[LayerKind.LoopingVideos].Items[0].Render.Frame, item.Render.Frame);
+        Assert.Equal(scene[LayerKind.LoopingVideos].Items[0].Render.Content, item.Render.Content);
+        Assert.False((MediaLook.Default with { Blend = MediaLookBlend.Multiply }).IsDefault); // a blend is worth keeping
+    }
+
+    [Fact]
     public void ShapesFilledWithMediaKeepTheirOwnFit()
     {
         var scene = new AnimatedScene(SceneSize.Hd);
@@ -93,6 +104,9 @@ public class MediaDressingTests : ScratchFolderTest
 
         looks.Save(item, MediaLook.Default); // back to how a Mac shows it: nothing kept
         Assert.Empty(library.Extras.Owners(MediaLookExtras.Kind));
+
+        looks.Save(item, MediaLook.Default with { Blend = MediaLookBlend.Screen });
+        Assert.Equal(MediaLookBlend.Screen, new MediaLookExtras(NewLibrary().Extras).For(item).Blend); // kept as a word on disk
 
         looks.Save(item, new MediaLook(Scale: 1.2));
         var copy = Media("m2", "hash-one");

@@ -224,6 +224,13 @@ public sealed class MediaEditorWindow : Window
         fit.Items.Add("Stretch");
         fit.SetBinding(Selector.SelectedIndexProperty, new Binding(nameof(MediaEditorViewModel.FitIndex)));
         panel.Children.Add(EditorKit.Row("Fit", fit));
+        var blend = new ComboBox { Width = 260, HorizontalAlignment = HorizontalAlignment.Left, ToolTip = "How it mixes with what's under it. Screen for light leaks, flares and particles filmed on black; Multiply for paper textures filmed on white." };
+        blend.Items.Add("Normal (covers what's under it)");
+        blend.Items.Add("Screen (adds light: black disappears)");
+        blend.Items.Add("Add (brighter light)");
+        blend.Items.Add("Multiply (darkens: white disappears)");
+        blend.SetBinding(Selector.SelectedIndexProperty, new Binding(nameof(MediaEditorViewModel.BlendIndex)));
+        panel.Children.Add(EditorKit.Row("Blend", blend));
         panel.Children.Add(EditorKit.Row("Zoom", SliderRow(nameof(MediaEditorViewModel.Zoom), 10, 400, "%", "Bigger or smaller than the screen, about its middle")));
         panel.Children.Add(EditorKit.Row("Crop left", SliderRow(nameof(MediaEditorViewModel.CropLeft), 0, 45, "%", null)));
         panel.Children.Add(EditorKit.Row("Crop top", SliderRow(nameof(MediaEditorViewModel.CropTop), 0, 45, "%", null)));

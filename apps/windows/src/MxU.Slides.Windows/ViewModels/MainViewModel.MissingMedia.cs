@@ -209,7 +209,14 @@ public sealed partial class MainViewModel
             var name = item.Name;
             var progress = new Progress<double>(p => Notice = $"Transcoding “{name}”: {p:P0}…");
             RefreshMediaSoon();
+            // The look (crop, blend…) is saved against the file's fingerprint, and the H.264 copy is a new file: carry it over.
+            var look = MediaLooks.For(item);
             var status = await OffUiThread(() => new TranscodeQueue(Library).Transcode(item.Id, progress));
+            if (!look.IsDefault && Library.Get<MediaItem>(item.Id) is { } now && now.FileHash != item.FileHash)
+            {
+                try { MediaLooks.Save(now, look); }
+                catch (IOException ex) { Log.Warn($"Keeping the look of {name} failed: {ex.Message}"); }
+            }
             MediaFilesChanged([item.Id]);
             var detail = Library.Get<MediaItem>(item.Id)?.StatusDetail ?? "";
             if (status == MediaFileStatus.Ready) Notice = $"“{name}” is ready: it now plays from an H.264 copy.";

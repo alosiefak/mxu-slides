@@ -1195,11 +1195,29 @@ public sealed partial class SelfTest(MainWindow window, MainViewModel model, str
             return;
         }
 
+        // Imports sort videos (MediaImportSorting). The file named as a countdown plays once in front,
+        // and the notice says so. It goes first and is then removed, so the plain import below is
+        // new to the library and asks nothing.
+        var countdownFolder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"MxU self-test countdown {Guid.NewGuid():N}")).FullName;
+        var countdownPath = Path.Combine(countdownFolder, "Self-test Christmas Countdown.mp4");
+        File.Copy(path, countdownPath);
+        var countdown = (await model.ImportMediaFilesAsync([countdownPath])).FirstOrDefault();
+        var notice = model.Notice;
+        Check($"a video named as a countdown comes in to play once in front, and the notice says why (“{notice}”)",
+            countdown is { Classification: MediaClassification.Foreground, Loops: false }
+            && notice?.Contains("set to play once in front (a countdown)", StringComparison.Ordinal) == true);
+        if (countdown is not null) model.Library.Delete<MediaItem>(countdown.Id);
+        model.RefreshMedia();
+        try { Directory.Delete(countdownFolder, recursive: true); } catch (IOException) { }
+
         var imported = model.ImportMediaFiles([path]);
         File.Delete(path);
         var video = imported.FirstOrDefault();
         Check("a video imports", video is { MediaKind: MediaKind.Video });
         if (video is null) return;
+        // Windows' video maker gives it a sound track of silence, as many bought backgrounds have: it isn't "heard".
+        Check($"a silent video with an ordinary name comes in as a looping background (it is {video.Classification}{(video.Loops ? ", looping" : "")})",
+            video is { Classification: MediaClassification.Background, Loops: true });
         video.Classification = MediaClassification.Foreground;
         video.Loops = false;
         model.Library.Save(video);

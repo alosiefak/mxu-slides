@@ -335,6 +335,7 @@ public static class TransitionShaders
                 ItemEffect.Precompile();
                 OutputAdjustEffect.Precompile();
                 KeystoneEffect.Precompile();
+                BlendEffect.Precompile();
                 TrailEffect.Precompile();
                 Log.Info($"Effect shaders ready in {Environment.TickCount64 - started} ms");
                 foreach (var shader in Enum.GetValues<PictureShader>()) ShaderCompiler.Compile(Name(shader), Source(shader), target: Target);

@@ -58,6 +58,9 @@ public sealed class MediaImportProbe : IMediaProber
         {
             HasVideo = findings.HasVideo,
             HasAudio = findings.HasAudio,
+            // No track is silence for sure. A track this PC can't decode was never listened to: null,
+            // so the sorting falls back on "it has a sound track" (a film) rather than "silent" (a background).
+            SoundIsHeard = !findings.HasAudio ? false : findings.AudioDecodes ? SoundIsHeard(path, duration) : null,
         };
     }
 
@@ -180,6 +183,98 @@ public sealed class MediaImportProbe : IMediaProber
         {
             Marshal.FinalReleaseComObject(reader);
         }
+    }
+
+    /// <summary>Louder than this (about −50 dB) is a sound; a silent track's samples are 0, or dither far below it.</summary>
+    internal const float HeardLevel = 0.003f;
+
+    /// <summary>
+    /// Listens to the sound track at five moments spread through the file (a countdown or a film
+    /// can start quietly), half a second at each, and says whether any of it is louder than
+    /// <see cref="HeardLevel"/>. Stops at the first sound it hears. False if it can't be read.
+    /// </summary>
+    internal static bool SoundIsHeard(string path, double? duration)
+    {
+        IMFSourceReader? reader = null;
+        try
+        {
+            if (MF.MFCreateSourceReaderFromURL(path, null, out reader) < 0) return false;
+            reader.SetStreamSelection(MF.MF_SOURCE_READER_ALL_STREAMS, 0);
+            if (reader.SetStreamSelection(MF.MF_SOURCE_READER_FIRST_AUDIO_STREAM, 1) < 0) return false;
+            var type = MediaFoundation.CreateMediaType();
+            try
+            {
+                type.SetGUID(MF.MF_MT_MAJOR_TYPE, MF.MFMediaType_Audio);
+                type.SetGUID(MF.MF_MT_SUBTYPE, MF.MFAudioFormat_Float);
+                if (reader.SetCurrentMediaType(MF.MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, type) < 0) return false;
+            }
+            finally
+            {
+                MediaFoundation.Release(type);
+            }
+            var length = duration is > 2 ? duration.Value : 0;
+            foreach (var fraction in (double[])[0, 0.2, 0.4, 0.6, 0.8])
+            {
+                if (fraction > 0 && length == 0) break;
+                var position = new PropVariant { vt = PropVariant.VT_I8, hVal = (long)Math.Round(fraction * length * 10_000_000) };
+                if (reader.SetCurrentPosition(Guid.Empty, position) < 0) continue;
+                if (LoudestNear(reader) > HeardLevel) return true;
+            }
+            return false;
+        }
+        catch (Exception e) when (e is MediaFoundationException or COMException or DllNotFoundException or InvalidCastException)
+        {
+            return false;
+        }
+        finally
+        {
+            if (reader is not null) Marshal.FinalReleaseComObject(reader);
+        }
+    }
+
+    /// <summary>The loudest sample in about half a second of sound from where the reader is.</summary>
+    private static unsafe float LoudestNear(IMFSourceReader reader)
+    {
+        var loudest = 0f;
+        long start = -1;
+        for (var read = 0; read < 64; read++)
+        {
+            var hr = reader.ReadSample(MF.MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0, out _, out var flags, out var time, out var sample);
+            if (hr < 0 || (flags & (MF.MF_SOURCE_READERF_ERROR | MF.MF_SOURCE_READERF_ENDOFSTREAM)) != 0)
+            {
+                if (sample is not null) Marshal.ReleaseComObject(sample);
+                break;
+            }
+            if (sample is null) continue;
+            try
+            {
+                if (sample.ConvertToContiguousBuffer(out var buffer) < 0) continue;
+                try
+                {
+                    if (buffer.Lock(out var pointer, out _, out var bytes) < 0) continue;
+                    try
+                    {
+                        foreach (var value in new ReadOnlySpan<float>((void*)pointer, (int)(bytes / sizeof(float))))
+                            loudest = Math.Max(loudest, Math.Abs(value));
+                    }
+                    finally
+                    {
+                        buffer.Unlock();
+                    }
+                }
+                finally
+                {
+                    Marshal.ReleaseComObject(buffer);
+                }
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(sample);
+            }
+            if (start < 0) start = time;
+            if (loudest > HeardLevel || time - start >= 5_000_000) break;
+        }
+        return loudest;
     }
 
     /// <summary>

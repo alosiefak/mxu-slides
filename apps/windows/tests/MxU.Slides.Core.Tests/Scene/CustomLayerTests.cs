@@ -26,6 +26,24 @@ public class CustomLayerTests
         Assert.Contains(state.TransportSeeds(), seed => seed.MediaId == "m" && seed.LayerId == "lower");
     }
 
+    // Windows only (the Mac sweeps every foreground cue): a light overlay stays under the words.
+    [Fact]
+    public void ALoopingVideoFiredByHandStaysThroughSlidesAndAFilmIsStillSwept()
+    {
+        var slide = new Slide { Id = "s", Name = "", Objects = [] };
+        var state = new ShowState();
+        state.Fire(new CueMedia { MediaId = "leak", Layer = CueMediaLayer.Videos, Classification = MediaClassification.Foreground, Loops = true }, LayerKind.Videos);
+        state.Fire(slide);
+        state.Fire(slide);
+        Assert.Equal("leak", state.LiveMedia[LayerKind.Videos].MediaId);
+        state.Clear(ShowFunction.Media);
+        Assert.False(state.LiveMedia.ContainsKey(LayerKind.Videos));
+
+        state.Fire(new CueMedia { MediaId = "film", Layer = CueMediaLayer.Videos, Classification = MediaClassification.Foreground, Loops = false }, LayerKind.Videos);
+        state.Fire(slide);
+        Assert.False(state.LiveMedia.ContainsKey(LayerKind.Videos));
+    }
+
     [Fact]
     public void FiringOntoALayerThePresetHasntGotDoesNothing()
     {

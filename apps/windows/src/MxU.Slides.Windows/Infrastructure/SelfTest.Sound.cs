@@ -353,6 +353,8 @@ public sealed partial class SelfTest
         }
         var video = model.ImportMediaFiles([path]).FirstOrDefault();
         Check("a video with sound imports", video is { MediaKind: MediaKind.Video });
+        Check("a video with sound comes in to play once in front (films are heard; backgrounds are silent)",
+            video is { Classification: MediaClassification.Foreground, Loops: false });
         return video;
     }
 

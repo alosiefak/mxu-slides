@@ -206,8 +206,10 @@ public sealed class SceneTransitionEngine
             List<AnimatedItem> Outgoing() => [.. oldItems.Select(item => Leaving(item) with { CrossfadeLeaving = true })];
 
             var isMedia = layer.IsMediaLayer;
-            var hasArrivals = newItems.Any(item => !oldKeys.Contains(MembershipKey(item)));
-            var holdsUnder = hasArrivals && isMedia;
+            // The old items are held under only an arrival that covers them. A Screen, Add or Multiply
+            // arrival (a Windows look, MediaDressing) never covers what it replaces, so the old fades out instead of popping off.
+            var coveringArrival = newItems.Any(item => !oldKeys.Contains(MembershipKey(item)) && item.Render.BlendMode == SceneBlendMode.Normal);
+            var holdsUnder = coveringArrival && isMedia;
             List<AnimatedItem> items;
             switch (transition.Kind)
             {

@@ -112,9 +112,16 @@ public sealed partial class ShowState
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// Whether a new slide takes this media off. Foreground media goes, as on the Mac, with one
+    /// Windows exception: a <b>looping</b> video the operator fired by hand onto the Videos layer
+    /// stays (a light overlay over the background, under the words of every slide), until it is
+    /// replaced or cleared. A film that plays once is still swept.
+    /// </summary>
     private bool SweepsOnSlideFire(CueMedia cue, LayerKind layer) =>
         cue.Classification is null && layer == LayerKind.StillGraphics && directMediaFires.Contains(layer)
-        || cue.ResolvedClassification() == MediaClassification.Foreground;
+        || cue.ResolvedClassification() == MediaClassification.Foreground
+           && !(layer == LayerKind.Videos && cue.Loops == true && directMediaFires.Contains(layer));
 
     /// <summary>Keeps the live slide's presentation current while it is edited, so the next fire uses the edit.</summary>
     public void PresentationEdited(Presentation presentation)

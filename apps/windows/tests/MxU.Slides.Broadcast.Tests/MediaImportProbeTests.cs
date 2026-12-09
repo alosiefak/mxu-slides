@@ -66,6 +66,20 @@ public sealed class MediaImportProbeTests : IDisposable
     }
 
     [Fact]
+    public async Task ASoundTrackOfSilenceIsNotHeardButATuneIs()
+    {
+        // Imports sort a video you can hear as a film (MediaImportSorting); a background with a
+        // silent track must stay a background.
+        var silent = new MediaImportProbe().Probe(await TestMovies.WriteAsync(File("quiet.mp4"), frames: 90, silentAudio: true))!;
+        Assert.True(silent.HasAudio);
+        Assert.False(silent.SoundIsHeard);
+        var tune = new MediaImportProbe().Probe(await TestMovies.WriteAsync(File("tune.mp4"), frames: 90, withAudio: true))!;
+        Assert.True(tune.SoundIsHeard);
+        var none = new MediaImportProbe().Probe(await TestMovies.WriteAsync(File("none.mp4"), frames: 10))!;
+        Assert.False(none.SoundIsHeard); // no track at all is silence for sure (a track that can't be decoded gives null)
+    }
+
+    [Fact]
     public async Task AVideoWithoutSoundSaysSo()
     {
         var path = await TestMovies.WriteAsync(File("silent.mp4"), frames: 10);

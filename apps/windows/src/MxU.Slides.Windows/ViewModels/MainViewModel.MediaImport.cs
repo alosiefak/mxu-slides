@@ -21,6 +21,9 @@ public sealed record MediaImportAnswer(bool UseExisting, bool ForRest);
 /// <item>A new file is probed with Windows' own decoders (<see cref="LibraryStore.Prober"/>): a
 /// picture Windows can't read is skipped, a video it can't play well is kept but flagged
 /// "needs transcode", so it's caught now, not during the service.</item>
+/// <item>A video is sorted as it comes in (<see cref="MediaImportSorting"/>): a countdown, a
+/// mini-movie or a video with sound plays once in front; the rest loop behind the words. The
+/// notice says which ones play once.</item>
 /// </list>
 /// A .mxuslides file in the drop is imported as a presentation.
 /// </summary>
@@ -69,6 +72,8 @@ public sealed partial class MainViewModel
         bool? useExistingForRest = null;
         var results = new List<MediaItem>();
         int added = 0, reused = 0, flagged = 0;
+        var playOnceReasons = new List<string>();
+        var lightOverlays = 0;
         for (var index = 0; index < media.Count; index++)
         {
             var path = media[index];
@@ -139,6 +144,13 @@ public sealed partial class MainViewModel
             }
             added++;
             if (item.FileStatus == MediaFileStatus.NeedsTranscode) flagged++;
+            if (item.MediaKind == MediaKind.Video)
+            {
+                var sorting = MediaImportSorting.ForVideo(path, probe?.SoundIsHeard ?? probe?.HasAudio);
+                if (sorting.PlaysOnce) playOnceReasons.Add(sorting.Reason ?? "a video");
+                // AddMedia saved the Screen look (light filmed on black); here it is only counted for the notice.
+                if (sorting.Blend != MediaLookBlend.Normal && MediaLooks.For(item).Blend == sorting.Blend) lightOverlays++;
+            }
             dedupe.Note(item.Id, hash, copyName ?? name, MediaImportDedupe.Kind.Media);
             results.Add(item);
         }
@@ -150,6 +162,8 @@ public sealed partial class MainViewModel
             var parts = new List<string>();
             if (added > 0 || reused == 0) parts.Add($"Imported {added} of {media.Count} file{(media.Count == 1 ? "" : "s")}");
             if (reused > 0) parts.Add($"{reused} already in the library");
+            if (playOnceReasons.Count > 0) parts.Add(PlayOnceSummary(playOnceReasons));
+            if (lightOverlays > 0) parts.Add(lightOverlays == 1 ? "1 light overlay set to Screen (its black disappears)" : $"{lightOverlays} light overlays set to Screen (their black disappears)");
             if (flagged > 0) parts.Add($"{flagged} flagged for transcode (right-click it › Transcode now)");
             if (problems.Count > 0) parts.Add($"{problems.Count} skipped");
             Notice = string.Join(" — ", parts) + ".";
@@ -157,6 +171,16 @@ public sealed partial class MainViewModel
         if (problems.Count > 0) Problem = $"Couldn't import: {string.Join("; ", problems)}";
         if (decks.Count > 0) await ImportPresentationFilesAsync(decks);
         return results;
+    }
+
+    /// <summary>
+    /// "2 set to play once in front (a countdown, a mini-movie)": which videos the import sorted
+    /// as films rather than looping backgrounds (see MediaImportSorting), so nobody is surprised.
+    /// </summary>
+    internal static string PlayOnceSummary(IReadOnlyList<string> reasons)
+    {
+        var why = string.Join(", ", reasons.Distinct());
+        return $"{reasons.Count} set to play once in front ({why})";
     }
 
     private static string? TryHash(string path)

@@ -17,6 +17,21 @@ public enum MediaLookFit
 }
 
 /// <summary>
+/// How a media item mixes with what's under it. Most media covers what's below (Normal). Light
+/// leaks, flares, film burns and particles are filmed on black and are meant to <b>add light</b>
+/// (Screen, or the stronger Add), so their black disappears. Paper and grunge textures are filmed
+/// on white and are meant to <b>darken</b> (Multiply), so their white disappears.
+/// </summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<MediaLookBlend>))]
+public enum MediaLookBlend
+{
+    Normal,
+    Screen,
+    Add,
+    Multiply,
+}
+
+/// <summary>
 /// What to cut off a picture's edges, as fractions of its width and height (0.1 = a tenth). The
 /// part left is what <see cref="MediaLook.Fit"/> places on the screen.
 /// </summary>
@@ -43,10 +58,12 @@ public sealed record MediaCrop(double Left, double Top, double Right, double Bot
 
 /// <summary>
 /// A media item's look on Windows: how it fills the screen, how big it is (1 = the screen), what's
-/// cropped off its edges, and how loud a video plays (1 = as recorded). The shared MediaItem has
-/// none of these, so they're a Windows extra; a Mac shows the item filling the screen at full volume.
+/// cropped off its edges, how loud a video plays (1 = as recorded) and how it mixes with what's
+/// under it (<see cref="MediaLookBlend"/>). The shared MediaItem has none of these, so they're a
+/// Windows extra; a Mac shows the item filling the screen at full volume, covering what's under it.
 /// </summary>
-public sealed record MediaLook(MediaLookFit Fit = MediaLookFit.Fill, double Scale = 1, MediaCrop? Crop = null, double Volume = 1)
+public sealed record MediaLook(MediaLookFit Fit = MediaLookFit.Fill, double Scale = 1, MediaCrop? Crop = null, double Volume = 1,
+    MediaLookBlend Blend = MediaLookBlend.Normal)
 {
     public static readonly MediaLook Default = new();
 
@@ -55,7 +72,11 @@ public sealed record MediaLook(MediaLookFit Fit = MediaLookFit.Fill, double Scal
     public const double MaximumVolume = 1;
 
     /// <summary>True when it looks and sounds exactly as a Mac shows it (nothing worth keeping).</summary>
-    public bool IsDefault => Fit == MediaLookFit.Fill && Math.Abs(Scale - 1) < 0.0005 && (Crop?.IsNone ?? true) && Math.Abs(Volume - 1) < 0.0005;
+    public bool IsDefault => Fit == MediaLookFit.Fill && Math.Abs(Scale - 1) < 0.0005 && (Crop?.IsNone ?? true) && Math.Abs(Volume - 1) < 0.0005
+        && Blend == MediaLookBlend.Normal;
+
+    /// <summary>True when only the blend differs from the default: the picture's size and place are as a Mac shows them.</summary>
+    public bool KeepsPlace => Fit == MediaLookFit.Fill && Math.Abs(Scale - 1) < 0.0005 && (Crop?.IsNone ?? true);
 
     /// <summary>The same look with every number kept in range.</summary>
     public MediaLook Tidied() => this with

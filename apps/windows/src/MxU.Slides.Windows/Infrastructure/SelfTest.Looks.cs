@@ -31,6 +31,7 @@ public sealed partial class SelfTest
             await GalleryDesignsCheck(worship, camera);
             var added = await GalleryWindowCheck(camera);
             await OverlayPresetsCheck(added);
+            await BlendModesCheck();
         }
         catch (Exception ex)
         {
@@ -40,6 +41,123 @@ public sealed partial class SelfTest
         finally
         {
             model.ClearAllCommand.Execute(null);
+        }
+    }
+
+    // MARK: Blend modes
+
+    /// <summary>
+    /// Screen, Add and Multiply drawn for real (Rendering/BlendEffect.cs, HOW-IT-WORKS section 73):
+    /// a flare filmed on black over a blue background must leave the blue showing where it's black
+    /// and be bright where it shines; a paper texture on white with Multiply must leave the blue where
+    /// it's white and darken it under its ink. And a media item's Blend look reaches the live picture.
+    /// </summary>
+    private async Task BlendModesCheck()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "MxU self-test blend " + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(folder);
+        MediaItem Import(string name, Action<DrawingContext> paint)
+        {
+            var path = Path.Combine(folder, name + ".png");
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(StandInPictures.Render(paint, 1280, 720)));
+            using (var file = File.Create(path)) encoder.Save(file);
+            var item = model.Library.ImportMedia(path, MediaClassification.Background)!;
+            item.Name = name;
+            model.Library.Save(item);
+            return item;
+        }
+        // StandInPictures.Render paints on a 1920 × 1080 canvas, whatever size the bitmap is.
+        var whole = new Rect(0, 0, StandInPictures.Width, StandInPictures.Height);
+        var blue = Import("Self-test blend backdrop", dc => dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(40, 80, 200)), null, whole));
+        var flare = Import("Self-test blend flare", dc =>
+        {
+            dc.DrawRectangle(Brushes.Black, null, whole);
+            dc.DrawEllipse(Brushes.White, null, new Point(960, 540), 330, 330);
+            dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(128, 128, 128)), null, new Point(360, 540), 150, 150); // half-bright light
+            dc.DrawEllipse(Brushes.Red, null, new Point(1560, 540), 150, 150); // coloured light
+        });
+        var paper = Import("Self-test blend paper", dc =>
+        {
+            dc.DrawRectangle(Brushes.White, null, whole);
+            dc.DrawRectangle(Brushes.Black, null, new Rect(0, 450, 1920, 180));
+        });
+        try { Directory.Delete(folder, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        foreach (var id in new[] { blue.Id, flare.Id, paper.Id })
+            for (var i = 0; i < 60 && model.Media.Image(id, 1280) is null; i++) await Delay(100);
+
+        RenderScene Blended(MediaItem top, SceneBlendMode blend)
+        {
+            var scene = new RenderScene(SceneSize.Hd);
+            scene.AddItem(new RenderItem { Id = "blend-under", Frame = new SceneRect(SceneSize.Hd), Content = new ItemContent.Media(blue.Id, SceneMediaScaleMode.Fill) }, LayerKind.LoopingVideos);
+            scene.AddItem(new RenderItem { Id = "blend-top", Frame = new SceneRect(SceneSize.Hd), Content = new ItemContent.Media(top.Id, SceneMediaScaleMode.Fill), BlendMode = blend }, LayerKind.Videos);
+            return scene;
+        }
+        static bool Close((byte R, byte G, byte B) p, int r, int g, int b, int within = 24) => Math.Abs(p.R - r) <= within && Math.Abs(p.G - g) <= within && Math.Abs(p.B - b) <= within;
+        if (!BlendEffect.IsSupported)
+        {
+            report.AppendLine("NOTE  this PC has no pixel shaders; blend modes not checked");
+            return;
+        }
+
+        var screen = await Picture("62-blend-screen", Blended(flare, SceneBlendMode.Screen));
+        // Half-bright grey over (40, 80, 200): screen = 1 − (1 − a)(1 − b) → about (148, 168, 228).
+        Check($"Screen: a flare's black leaves the background showing (corner {screen.At(60, 60)}), its light shines (middle {screen.At(640, 360)}) and half light lifts it halfway (left {screen.At(240, 360)})",
+            Close(screen.At(60, 60), 40, 80, 200) && Close(screen.At(640, 360), 255, 255, 255, 12) && Close(screen.At(240, 360), 148, 168, 228));
+        // Pure red over (40, 80, 200): red goes full, and the green and blue under it are kept, not darkened.
+        Check($"Screen: coloured light keeps the colours under it (red light {screen.At(1040, 360)})", Close(screen.At(1040, 360), 255, 80, 200));
+        var add = await Picture("62-blend-add", Blended(flare, SceneBlendMode.Add));
+        // Add: grey + blue = (168, 208, 255), brighter than screen.
+        Check($"Add: the same, light added to the blue (corner {add.At(60, 60)}, middle {add.At(640, 360)}, half light {add.At(240, 360)})",
+            Close(add.At(60, 60), 40, 80, 200) && Close(add.At(640, 360), 255, 255, 255, 12) && Close(add.At(240, 360), 168, 208, 255));
+        var multiply = await Picture("62-blend-multiply", Blended(paper, SceneBlendMode.Multiply));
+        Check($"Multiply: paper's white leaves the background showing (corner {multiply.At(60, 60)}) and its ink darkens it (band {multiply.At(640, 360)})",
+            Close(multiply.At(60, 60), 40, 80, 200) && Close(multiply.At(640, 360), 0, 0, 0, 16));
+        var normal = await Picture("62-blend-normal", Blended(flare, SceneBlendMode.Normal));
+        Check("Normal: a flare filmed on black covers the background (as before)", Close(normal.At(60, 60), 0, 0, 0, 12));
+
+        // Through the app: the flare's Windows look says Screen, and it reaches the live picture.
+        model.SaveMediaLook(flare, MediaLook.Default with { Blend = MediaLookBlend.Screen });
+        model.Show.Fire(new CueMedia { MediaId = blue.Id, Layer = CueMediaLayer.LoopingVideos }, LayerKind.LoopingVideos);
+        var front = model.Library.Get<MediaItem>(flare.Id)!;
+        front.Classification = MediaClassification.Foreground; // over the blue, on the still-graphics layer
+        model.Library.Save(front);
+        model.FireMedia(front);
+        model.RenderOutputs(Rendering.SceneTransition.Cut);
+        var live = model.DressMedia(model.Show.AnimatedScene()).AllItems.FirstOrDefault(i => i.Render.Content is ItemContent.Media m && m.Id == flare.Id);
+        Check("a media item set to Screen in the media editor is drawn with Screen when it goes live", live?.Render.BlendMode == SceneBlendMode.Screen);
+        await Step("62-blend-live", () => { }, settle: 600);
+        model.ClearAllCommand.Execute(null);
+        foreach (var item in new[] { blue, flare, paper })
+        {
+            model.MediaLooks.Save(item, MediaLook.Default);
+            model.Library.Delete<MediaItem>(item.Id);
+        }
+        model.RefreshMedia();
+    }
+
+    /// <summary>A scene drawn offscreen at 1280×720 as an output draws it, saved as a picture, with its pixels to read.</summary>
+    private async Task<ScenePixels> Picture(string name, RenderScene scene)
+    {
+        var view = new SceneView { Media = model.Media, PlaysVideo = false, Width = 1280, Height = 720 };
+        view.Measure(new Size(1280, 720));
+        view.Arrange(new Rect(0, 0, 1280, 720));
+        view.Present(AnimatedScene.From(scene), Rendering.SceneTransition.Cut);
+        await System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+        var bitmap = new RenderTargetBitmap(1280, 720, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(view);
+        Write(bitmap, name);
+        var pixels = new byte[1280 * 720 * 4];
+        bitmap.CopyPixels(pixels, 1280 * 4, 0);
+        return new ScenePixels(pixels, 1280);
+    }
+
+    private sealed record ScenePixels(byte[] Bgra, int Width)
+    {
+        public (byte R, byte G, byte B) At(int x, int y)
+        {
+            var i = (y * Width + x) * 4;
+            return (Bgra[i + 2], Bgra[i + 1], Bgra[i]);
         }
     }
 

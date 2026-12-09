@@ -132,7 +132,11 @@ public sealed partial class MediaEditorViewModel : ObservableObject, IDisposable
     /// <summary>Raised when the preview has to be drawn again (an effect, the look, the item).</summary>
     public event Action? PreviewChanged;
 
-    /// <summary>The picture the preview shows: the item full screen, in its effects and look, as an output shows it.</summary>
+    /// <summary>
+    /// The picture the preview shows: the item full screen, in its effects and look, as an output
+    /// shows it. The blend is left out: it only means something over other media, and against the
+    /// editor's empty black a Multiply picture would be all black.
+    /// </summary>
     public AnimatedScene PreviewScene()
     {
         var scene = new RenderScene(SceneSize.Hd);
@@ -140,7 +144,7 @@ public sealed partial class MediaEditorViewModel : ObservableObject, IDisposable
         {
             Id = PreviewItemId, Frame = new SceneRect(SceneSize.Hd), Content = new ItemContent.Media(Item.Id, SceneMediaScaleMode.Fill), Loops = true,
         }, IsVideo ? LayerKind.Videos : LayerKind.StillGraphics);
-        return MediaDressing.Dress(AnimatedScene.From(scene), _ => new MediaDress(Item.Effects, look));
+        return MediaDressing.Dress(AnimatedScene.From(scene), _ => new MediaDress(Item.Effects, look with { Blend = MediaLookBlend.Normal }));
     }
 
     public const string PreviewScope = "media-editor";
@@ -432,6 +436,23 @@ public sealed partial class MediaEditorViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// 0 normal (covers what's under it), 1 screen (adds light: black disappears), 2 add (more
+    /// light), 3 multiply (darkens: white disappears). See <see cref="MediaLookBlend"/>.
+    /// </summary>
+    public int BlendIndex
+    {
+        get => (int)look.Blend;
+        set
+        {
+            var blend = (MediaLookBlend)Math.Clamp(value, 0, 3);
+            if (blend == look.Blend) return;
+            look = look with { Blend = blend };
+            OnPropertyChanged();
+            LookChanged();
+        }
+    }
+
     /// <summary>The zoom, 10–400 %.</summary>
     public double Zoom
     {
@@ -477,7 +498,9 @@ public sealed partial class MediaEditorViewModel : ObservableObject, IDisposable
 
     public string LookSummary => look.IsDefault
         ? "Fills the screen, as on a Mac."
-        : "Windows only: a Mac shows it filling the screen at full volume.";
+        : look.Blend != MediaLookBlend.Normal
+            ? "Windows only: a Mac shows it filling the screen at full volume, covering what's under it."
+            : "Windows only: a Mac shows it filling the screen at full volume.";
 
     /// <summary>The look as it is now (the self-test reads it).</summary>
     public MediaLook Look => look;

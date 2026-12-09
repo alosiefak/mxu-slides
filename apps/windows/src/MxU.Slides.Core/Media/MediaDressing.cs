@@ -59,7 +59,8 @@ public static class MediaDressing
             effects = [.. AnimationEffect.From(own), .. item.Effects];
         }
         var look = dress.Look;
-        if (!look.IsDefault)
+        if (look.Blend != MediaLookBlend.Normal) render = render with { BlendMode = Blend(look.Blend) };
+        if (!look.KeepsPlace)
         {
             var mode = look.Fit switch
             {
@@ -72,6 +73,15 @@ public static class MediaDressing
         }
         return item with { Render = render, Effects = effects };
     }
+
+    /// <summary>The scene's blend for a look's (the renderer draws it: Rendering/BlendEffect.cs).</summary>
+    public static SceneBlendMode Blend(MediaLookBlend blend) => blend switch
+    {
+        MediaLookBlend.Screen => SceneBlendMode.Screen,
+        MediaLookBlend.Add => SceneBlendMode.Add,
+        MediaLookBlend.Multiply => SceneBlendMode.Multiply,
+        _ => SceneBlendMode.Normal,
+    };
 
     private static SceneSourceRect Source((double X, double Y, double Width, double Height) kept) => new(kept.X, kept.Y, kept.Width, kept.Height);
 

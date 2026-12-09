@@ -174,6 +174,21 @@ public class SceneTransitionEngineTests
         Assert.Empty(SceneTransitionEngine.ChangedLayers(MediaScene("clip-a"), MediaScene("clip-a")));
     }
 
+    // Windows only: light that adds (a Screen look) never covers what it replaces, so the old clip fades.
+    [Fact]
+    public void AnArrivalThatDoesNotCoverLetsTheOldClipFadeOut()
+    {
+        static AnimatedScene MediaScene(string mediaId, SceneBlendMode blend)
+        {
+            var scene = new AnimatedScene(new SceneSize(192, 108));
+            scene.AddItem(new RenderItem { Id = "live-media-videos", Frame = new SceneRect(0, 0, 192, 108), Content = new ItemContent.Media(mediaId, SceneMediaScaleMode.Fill), BlendMode = blend }, LayerKind.Videos);
+            return scene;
+        }
+        var mid = SceneTransitionEngine.Composite(MediaScene("countdown", SceneBlendMode.Normal), MediaScene("leak", SceneBlendMode.Screen),
+            new SceneTransition(SceneTransitionKind.Dissolve, 1), 0.25, [LayerKind.Videos])[LayerKind.Videos].Items;
+        Assert.Equal(0.75, mid.First(i => i.Id.EndsWith("::leaving")).Render.Opacity, 0.001);
+    }
+
     [Fact]
     public void MediaClearFadesOutInsteadOfHoldAndPop()
     {

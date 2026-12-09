@@ -129,6 +129,7 @@ public sealed partial class SceneView : FrameworkElement
         public PoseKey? Pose;
         public double Blur;
         public Geometry? Matte;
+        public SceneBlendMode Blend;
 
         /// <summary>The video players its drawing uses (released when the item goes).</summary>
         public HashSet<string> Keys { get; } = new(StringComparer.Ordinal);
@@ -641,6 +642,17 @@ public sealed partial class SceneView : FrameworkElement
         {
             slot.Inner.Effect = blur > 0.5 ? new BlurEffect { Radius = blur, KernelType = KernelType.Gaussian } : null;
             slot.Blur = blur;
+        }
+
+        // Screen, Add or Multiply: the outermost step, after the item's effects, blur and opacity (BlendEffect.cs).
+        var blend = BlendEffect.IsSupported ? render.BlendMode : SceneBlendMode.Normal;
+        // Multiply here darkens but can't tint (BlendEffect), which suits pictures and videos (paper, grain).
+        // A coloured Multiply shape or text box from a Mac slide is drawn Normal, as it always was here.
+        if (blend == SceneBlendMode.Multiply && render.Content is not ItemContent.Media) blend = SceneBlendMode.Normal;
+        if (slot.Blend != blend)
+        {
+            slot.Outer.Effect = blend == SceneBlendMode.Normal ? null : new BlendEffect(blend);
+            slot.Blend = blend;
         }
 
         Geometry? matte = null;
