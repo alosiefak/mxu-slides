@@ -42,6 +42,7 @@ public sealed partial class MainViewModel
     partial void OnIsEditingChanged(bool value)
     {
         if (value && SelectedSlide is null) SelectedSlide = Slides.FirstOrDefault();
+        if (value) Cued = null; // nothing waits in Next up while editing
     }
 
     [RelayCommand]
@@ -53,7 +54,9 @@ public sealed partial class MainViewModel
             SelectedSlide = tile;
             return;
         }
-        GoLive(tile);
+        // Preview first: the click cues the slide in the Next-up box (MainViewModel.Cue.cs).
+        if (CuesClicks && CurrentPresentation is { } presentation) CueSlide(tile, presentation, SelectedArrangement?.Id, CurrentContextItemId);
+        else GoLive(tile);
     }
 
     [RelayCommand]
@@ -141,17 +144,25 @@ public sealed partial class MainViewModel
         foreach (var tile in MediaItems)
             tile.IsLive = Show.LiveMedia.Values.Any(m => m.MediaId == tile.Item.Id);
         MarkLiveOverlays();
+        MarkCuedTiles(); // the grid's tiles may be new ones
         NoteLiveUse(); // for the library's Recently Used sort (MainViewModel.LibraryBrowse.cs)
         // Phase 8: the live row's collapsed group opens, and the continuous view marks the live slide.
         FollowLiveInViews();
     }
 
     [RelayCommand]
-    private void Next() => Step(+1);
+    private void Next()
+    {
+        // Something waiting in Next up goes first (Preview first, MainViewModel.Cue.cs).
+        if (!TakeCue()) Step(+1);
+    }
 
     /// <summary>Alt+→ (Option+→ on the Mac): straight to the next slide, skipping the live slide's remaining builds.</summary>
     [RelayCommand]
-    private void NextSkippingBuilds() => Step(+1, settled: true);
+    private void NextSkippingBuilds()
+    {
+        if (!TakeCue()) Step(+1, settled: true);
+    }
 
     [RelayCommand]
     private void Previous() => Step(-1);

@@ -50,6 +50,9 @@
                 <DataTrigger Binding="{Binding IsSelected}" Value="True">
                     <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Accent}" />
                 </DataTrigger>
+                <DataTrigger Binding="{Binding IsCued}" Value="True">
+                    <Setter TargetName="Frame" Property="BorderBrush" Value="#FF9F0A" />
+                </DataTrigger>
                 <DataTrigger Binding="{Binding IsLive}" Value="True">
                     <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Live}" />
                 </DataTrigger>
@@ -722,6 +725,8 @@
                                     </StackPanel>
                                 </Button>
                             </Grid>
+                            <!-- Preview first: what waits to be shown, and Take (Views/Operator/CuePanel.cs). -->
+                            <v:CuePanel x:Name="CueBox" Margin="0,10,0,0" />
                             <!-- Show flow: the auto-advance chip, the video transport strip and the Clear controls. -->
                             <v:LiveShowControls x:Name="LiveControls" Margin="0,10,0,0" />
                         </StackPanel>
@@ -942,6 +947,9 @@
                                 <DataTemplate.Triggers>
                                     <DataTrigger Binding="{Binding IsPicked}" Value="True">
                                         <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Accent}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsCued}" Value="True">
+                                        <Setter TargetName="Frame" Property="BorderBrush" Value="#FF9F0A" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding IsLive}" Value="True">
                                         <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Live}" />

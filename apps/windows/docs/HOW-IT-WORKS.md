@@ -1366,6 +1366,29 @@ So a church can lay sparkles over a Christmas background, or run a light-leak fl
 
 Tests: `MediaDressingTests.ABlendOnlySetsTheBlendAndKeepsThePictureWhereItWas`, the blend round trip in `ALookIsKeptBesideTheLibraryAndDroppedWhenTheFileChanges`, the light and transition cases in `MediaImportSortingTests`, `ShowStateTests` for the overlay that stays, and `SceneTransitionEngineTests` for the dissolve. The self-test draws a flare-like picture with Screen over a coloured background and checks the pixels (`SelfTest.Looks.cs`).
 
+## 74. Preview first: check it on the laptop, then Take (20 December 2026)
+
+Normally one click on a slide or a media tile puts it on the screens at once. That is fast, but a volunteer has no chance to check a video before the congregation sees it. OpenLP has a preview step, and now this app has one too. It is a Windows addition; the Mac has no such step.
+
+Under the live preview there is a **Preview first** tick box. With it on:
+
+1. **A click cues.** The slide or media item appears in a **NEXT UP** box under the live preview, with an amber outline, and its tile gets the same amber outline. Nothing changes on the TV. A video plays in the box, without sound, so it can be watched before anyone else sees it.
+2. **Take shows it.** Press the **Take** button, or Space, Enter or the right arrow, or click the same tile a second time. It goes to the screens exactly as a plain click would have.
+3. **Cancel** empties the box. Clicking something else swaps what waits.
+
+With nothing waiting, Space and the arrows move through the slides as they always did. So a volunteer can click a song's first slide, check it, press Space, and keep pressing Space.
+
+How it is built:
+
+- **`ViewModels/MainViewModel.Cue.cs`** holds the whole idea. `Cued` is a small record (`ShowCue`) saying what waits: for media, its id; for a slide, the presentation, the arrangement, the place in it and the service row it was clicked in. That is everything the ordinary `Fire` needs, so `TakeCue()` just calls `FireMedia` or `Fire`. There is no second way of showing things, which is why a taken slide behaves exactly like a clicked one (its actions, its transition, its timer). The slide is found again by its id, in case the song was edited while it waited.
+- **The clicks.** `SlideClicked`, `MediaClicked` and the continuous view's `FireContinuous` and `FireContinuousRow` (a picture or video row's card) ask `CuesClicks` (the switch is on and we are not editing) and cue instead of firing. A cued media row remembers its row, so Take fires it as that row, with the row's preset and auto-advance. `Next` asks `TakeCue()` first and only steps on if nothing was waiting. Right-click › **Go live**, a double-click on a service row, MIDI, the remote and the Local API still show things straight away, and none of them ever takes what is waiting: that is the operator's call.
+- **The box** is `Views/Operator/CuePanel.cs`, a small control built in code and placed in both the main window and Volunteer Mode. Its picture is a `SceneView` with the playback scope `"cue"`. Scopes keep players apart (a player's key is "scope:item:media"), so the video in the box is a different player from the one the TV will use, and it is created not audible: muted, and never handed to the app's sound engine (`MediaHub.IsSilent` lets the self-test prove that).
+- **The switch** is saved in this PC's settings (`AppSettings.PreviewFirst`), not in the library, so each laptop keeps its own choice and a Mac sees nothing new.
+
+Going into Edit, or switching Preview first off, empties the box. The Bible window, overlays, alerts and music rows are not cued: they still act on the click.
+
+Tests: the self-test's `Cue` section (`Infrastructure/SelfTest.Cue.cs`, pictures `12-cue-…`) clicks a slide and a video with the switch on, checks nothing reaches the screens, checks the video plays silently, then takes each one three ways.
+
 ## Things to try, to learn by doing
 
 1. **Add a section name.** Make "Spontaneous" a recognised label. In `Lyrics/Reflow.cs`, add it to the list of names just above `LabelPattern`, then add a test in `ReflowTests.cs` and run `dotnet test`.

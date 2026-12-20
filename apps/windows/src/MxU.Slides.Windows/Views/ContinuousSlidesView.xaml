@@ -35,6 +35,9 @@
                 </StackPanel>
             </Border>
             <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsCued}" Value="True">
+                    <Setter TargetName="Frame" Property="BorderBrush" Value="#FF9F0A" />
+                </DataTrigger>
                 <DataTrigger Binding="{Binding IsLive}" Value="True">
                     <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Live}" />
                 </DataTrigger>

@@ -93,6 +93,9 @@ public sealed partial class AppSettings
     [JsonPropertyName("confidence.nextSkipsBlankSlides")]
     public bool NextSkipsBlanks { get; set; } = true;
 
+    /// <summary>A click on a slide or media tile cues it in the Next-up box instead of showing it (MainViewModel.Cue.cs).</summary>
+    public bool PreviewFirst { get; set; }
+
     /// <summary>Each confidence screen's stage layout: screen id (upper-case UUID) → layout id. Null until first made from <see cref="StageLayoutId"/>.</summary>
     [JsonPropertyName("confidence.screenLayouts")]
     public Dictionary<string, string>? ConfidenceScreenLayouts { get; set; }

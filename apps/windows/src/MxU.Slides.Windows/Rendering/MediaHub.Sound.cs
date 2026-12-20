@@ -85,6 +85,10 @@ public sealed partial class MediaHub
     /// <summary>True while our engine (not the video player) plays this video's sound.</summary>
     public bool PlaysSoundItself(string playbackKey) => soundPlayers.ContainsKey(playbackKey);
 
+    /// <summary>True when this player exists and makes no sound at all (the Next-up box's preview, MainViewModel.Cue.cs).</summary>
+    public bool IsSilent(string playbackKey) =>
+        players.TryGetValue(playbackKey, out var player) && player.MediaPlayer.IsMuted && !soundPlayers.ContainsKey(playbackKey);
+
     private void LookAtVideoClocks()
     {
         foreach (var key in soundPlayers.Keys.ToList()) LookAtVideoClock(key);

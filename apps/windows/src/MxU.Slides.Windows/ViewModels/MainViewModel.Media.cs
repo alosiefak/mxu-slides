@@ -79,7 +79,10 @@ public sealed partial class MainViewModel
     {
         if (tile is null) return;
         SelectedMedia = tile;
-        if (!IsEditing) FireMedia(tile.Item);
+        if (IsEditing) return;
+        // Preview first: the click cues it in the Next-up box (MainViewModel.Cue.cs).
+        if (CuesClicks) CueMedia(tile.Item);
+        else FireMedia(tile.Item);
     }
 
     /// <summary>

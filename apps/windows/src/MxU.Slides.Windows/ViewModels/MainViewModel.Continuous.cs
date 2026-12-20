@@ -291,13 +291,20 @@ public sealed partial class MainViewModel
             try { SelectedServiceItem = row; }
             finally { suppressContinuousFocus = false; }
         }
-        Fire(p, card.ArrangementId, tile.Index, card.ItemId);
+        if (CuesClicks) CueSlide(tile, p, card.ArrangementId, card.ItemId);
+        else Fire(p, card.ArrangementId, tile.Index, card.ItemId);
     }
 
     /// <summary>A media, music or plan row's card clicked: the row fires as it would from the service list.</summary>
     public void FireContinuousRow(ContinuousCardViewModel card)
     {
         if (card.Card.Item is not { } item || item.ItemKind == ServiceItemKind.Header) return;
+        // Preview first: a picture or video row waits in Next up, like the same item clicked in the bin (MainViewModel.Cue.cs).
+        if (CuesClicks && item.ItemKind == ServiceItemKind.Media && Library.Get<MediaItem>(item.RefId) is { } media)
+        {
+            CueMedia(media, item.Id);
+            return;
+        }
         if (ServiceItems.FirstOrDefault(r => r.Item.Id == item.Id) is { } row) FireServiceItemCommand.Execute(row);
     }
 
@@ -332,6 +339,7 @@ public sealed partial class MainViewModel
         var live = Live is { } context && Show.Live is not null && card.Presentation is { } p && context.PresentationId == p.Id
             && context.ItemId == card.ItemId && context.ArrangementId == card.ArrangementId ? context : null;
         foreach (var tile in card.Tiles) tile.IsLive = live is not null && tile.Index == live.Occurrence;
+        MarkCuedCard(card); // a rebuilt card has new tiles
         if (card.Card is ContinuousRows.Card.Slides slides) card.Position = ContinuousRows.Position(slides.SlideCount, live?.Occurrence);
         card.IsLive = live is not null
             || card.ItemId is { } id && ServiceItems.FirstOrDefault(r => r.Item.Id == id)?.IsLive == true;

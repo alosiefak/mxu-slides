@@ -75,7 +75,7 @@ public sealed partial class MainViewModel
             case MidiCommand.ClearAudio: ClearAudioCommand.Execute(null); break;
             case MidiCommand.ClearAlerts: ClearAlertsCommand.Execute(null); break;
             case MidiCommand.ClearInputs: Clear(() => Show.Clear(ShowFunction.Inputs)); break;
-            case MidiCommand.NextSlide: NextCommand.Execute(null); break;
+            case MidiCommand.NextSlide: Step(+1); break; // never takes what waits in Next up: that is the operator's call
             case MidiCommand.PreviousSlide: PreviousCommand.Execute(null); break;
             case MidiCommand.NextServiceItem: StepServiceItem(+1); break;
             case MidiCommand.PreviousServiceItem: StepServiceItem(-1); break;

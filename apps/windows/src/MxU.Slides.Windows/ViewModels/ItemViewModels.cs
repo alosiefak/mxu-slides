@@ -69,6 +69,10 @@ public sealed partial class SlideTileViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsLive { get; set; }
 
+    /// <summary>Waiting in the Next-up box (Preview first, MainViewModel.Cue.cs).</summary>
+    [ObservableProperty]
+    public partial bool IsCued { get; set; }
+
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
 }
@@ -149,6 +153,10 @@ public sealed partial class MediaTileViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsLive { get; set; }
+
+    /// <summary>Waiting in the Next-up box (Preview first, MainViewModel.Cue.cs).</summary>
+    [ObservableProperty]
+    public partial bool IsCued { get; set; }
 
     public static RenderScene PreviewScene(MediaItem item)
     {

@@ -246,6 +246,7 @@ public sealed partial class SelfTest(MainWindow window, MainViewModel model, str
             await Snapshot("11-welcome-frame", model.Show.Scene());
             model.ClearAllCommand.Execute(null);
 
+            await Section("Cue", CueCheck);
             await Section("Effects", EffectsCheck);
             await Section("Music", MusicCheck);
             await Section("LiveInput", LiveInputCheck);
