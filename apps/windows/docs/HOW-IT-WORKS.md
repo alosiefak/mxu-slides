@@ -1389,6 +1389,53 @@ Going into Edit, or switching Preview first off, empties the box. The Bible wind
 
 Tests: the self-test's `Cue` section (`Infrastructure/SelfTest.Cue.cs`, pictures `12-cue-…`) clicks a slide and a video with the switch on, checks nothing reaches the screens, checks the video plays silently, then takes each one three ways.
 
+## 75. The corner logo: church logos taking turns (20 December 2026)
+
+Television channels keep a small logo in a corner of the picture. **Overlays › Corner logo…** does the same for the church: one logo, or several that take turns. One leaves, the next arrives, each with a short animation, and while a logo stays it swells and settles gently, like breathing. The Mac has no twin for this.
+
+Using it:
+
+1. Open **Overlays › Corner logo…** and press **Add logo pictures…**. Each picture goes into the media library like any other.
+2. Leave **Cut out a white background** ticked. Most logos are drawn on a white page, and that white square would cover the video. The app cuts round the logo like a sticker and leaves a thin white edge, so dark lettering still reads on a dark picture. A picture that is already see-through, or a photo, is left alone.
+3. Choose the corner, the size, how long each stays, how it arrives (Spin, Zoom, Slide or Fade) and what sits behind it (nothing, a white card or a dark glass card). The small picture at the top of the window plays each change straight away; the real screens follow a third of a second after you stop.
+4. Tick **Show the logo on the screens**.
+
+**Clear (F1) and F4 leave the logo up.** It is not one of the overlays in the bin. Only its own switch takes it off.
+
+**Where it sits.** The app draws its picture in layers (section 11). The logo is on the Overlays layer: above the background, any video and the words, below an alert. So it is over whatever video is playing. A **key feed** (section 62) keeps the Overlays layer, so a video switcher lays the logo over the camera as well.
+
+How it is built:
+
+- **`Core/Branding/CornerLogo.cs`** holds the idea, with no windows in it.
+  - `CornerLogoSettings` is the list of logo pictures (their media ids) and the choices above. `Tidied()` keeps every number in range.
+  - `CornerLogos.Frame` works out where the logo goes: its height is a share of the screen's height, its width follows the picture's shape, and it is tucked into its corner.
+  - `CornerLogos.Overlay` builds an ordinary **overlay** (section 11) in memory: a picture object, an optional card behind it, and animation steps. An *In* step brings it on, *Emphasis* steps are the breaths, and an *Out* step takes it off. Spin uses a custom start (`FromObject`): the logo starts edge-on, small and tipped, and the engine turns it to face you.
+  - Because it is a real overlay, the animation engine, every output, NDI and the key feed draw it with no new drawing code.
+- **`Core/Scene/ShowState.CornerLogo.cs`** holds what is up. It is kept apart from the live overlays on purpose, which is why Clear leaves it alone. `ShowCornerLogo` tells the logo that is up to leave and starts the new one at the moment the old one has gone, so two logos are never on top of each other. `SweepCornerLogos` forgets a logo once it has finished leaving. It is separate from `SweepFinishedExits` because the app treats that one as "a cue has ended" and, for example, cancels an auto-advance timer.
+- **`Core/Branding/StickerCutout.cs`** is the cut-out. It works on plain bytes, so a test needs no picture library.
+  1. Every dot that is not near-white is *ink*.
+  2. The ink is grown outwards and then pulled back a little, which closes small gaps (between letters, say) and leaves the outline a short way outside the ink.
+  3. Whatever the page's border cannot reach is *inside* and is kept as it was, including the white middle of a badge.
+  4. The outside becomes see-through, with a soft edge.
+  
+  "How far is each dot from the ink" is found in two sweeps over the picture, a trick called a *chamfer distance*.
+- **`Rendering/LogoCutouts.cs`** is the Windows half: open the picture, hand the bytes over, save a PNG (the picture format that can be see-through).
+- **`ViewModels/MainViewModel.CornerLogo.cs`** is the switch and the timer. Each tick, `RollCornerLogo` asks for the next picture's turn.
+- **`Views/CornerLogoWindow.cs`** is the form. Its sample picture uses a throwaway `ShowState`, so what you see there is built exactly as the screens build it.
+
+**Where the settings live.** In the library folder as a Windows extra, `Windows extras/corner-logo/settings.json` (the same place as the media looks in section 72). A Mac ignores that folder, and nothing is added to the shared documents. Settings never touched are no file at all.
+
+**Cost.** While a logo is up the screens redraw every frame, as they do for a ticker. That has not been measured on the church laptop.
+
+**With a video switcher (ATEM).** There are two ways to use the app with cameras, and both work.
+
+- *The laptop as one of the switcher's sources.* The switcher shows either the laptop or a camera. Nothing special is needed: the app does not know the switcher is there.
+- *Words and logo over the camera.* Add a second screen for the switcher and make it a **key feed** (section 62): the words, overlays and the corner logo over black or green, with the backgrounds and videos left out. The switcher's keyer makes that colour see-through and lays the rest over the camera. The TV in the room is not changed and still shows the backgrounds.
+
+The key feed's pictures are checked dot by dot in the self-test. It has not been tried on a real ATEM.
+
+Tests: `tests/MxU.Slides.Core.Tests/Branding/` (where the logo sits, the steps each motion makes, Clear leaving it up, the next logo waiting for the last to go, a key feed keeping it, and the cut-out on a made-up ring). The self-test's `CornerLogo` section (`Infrastructure/SelfTest.CornerLogo.cs`, pictures `13-logo-…`) adds two made-up logos, one on a white page, switches the logo on over a background, and checks the dots a TV screen and a green key feed were really sent.
+
 ## Things to try, to learn by doing
 
 1. **Add a section name.** Make "Spontaneous" a recognised label. In `Lyrics/Reflow.cs`, add it to the list of names just above `LabelPattern`, then add a test in `ReflowTests.cs` and run `dotnet test`.

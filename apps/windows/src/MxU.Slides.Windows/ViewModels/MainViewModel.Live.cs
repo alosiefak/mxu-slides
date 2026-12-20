@@ -461,6 +461,8 @@ public sealed partial class MainViewModel
                 else RenderOutputs(SceneTransition.Cut, refreshOnly: true);
                 MarkLiveOverlays();
             }
+            // The corner logo that has finished leaving goes too (it is not a cue, so nothing else changes).
+            if (Show.CornerLogoIsLeaving && Show.SweepCornerLogos()) RenderOutputs(SceneTransition.Cut, refreshOnly: true);
             if (second == lastSecond) return;
             lastSecond = second;
             if (!NeedsTicking()) return;

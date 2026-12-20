@@ -784,6 +784,7 @@
                                    VerticalAlignment="Center" Margin="0,0,12,0" FontSize="11" />
                         <Button Command="{Binding OpenMotionTemplatesCommand}" Loaded="MotionTemplates_Loaded" Content="Motion templates…" Margin="0,0,6,0" ToolTip="Animated templates from After Effects or LottieFiles: they play live with transparency, and their words and colours can be changed" />
                         <Button Command="{Binding OpenLowerThirdGalleryCommand}" Content="Gallery…" Margin="0,0,6,0" ToolTip="Designed, animated lower thirds: pick one, fill it in, add it, go live" />
+                        <Button Command="{Binding OpenCornerLogoCommand}" Content="Corner logo…" Margin="0,0,6,0" ToolTip="A small church logo in a corner of the screen, over videos and over the camera on a key feed. Add several and they take turns." />
                         <Button Command="{Binding EditOverlaysCommand}" Content="Edit…" Margin="0,0,6,0" ToolTip="Design overlays: text, shapes, masks and animations" />
                         <Button Command="{Binding DuplicateOverlayCommand}" Content="Duplicate" ToolTip="Make your own copy of the selected overlay" />
                     </StackPanel>

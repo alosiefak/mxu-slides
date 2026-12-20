@@ -660,23 +660,9 @@ public sealed partial class ShowState
         if (Live is { } live) AddSlide(scene, live, canvas, resolveLinkedText, slideThemeOverride);
 
         foreach (var overlay in liveOverlays)
-        {
-            var layer = LayerKinds.Parse(overlay.Layer) ?? LayerKind.Overlays;
-            IReadOnlyList<SlideObject> objects = overlay.Objects;
-            if (resolveLinkedText is not null) objects = resolveLinkedText(objects);
-            var wiring = SlideSceneBuilder.MaskWiring(objects);
-            var steps = AnimationSequence.SceneSteps(objects, overlay.AnimationOrder);
-            var firedAt = overlayFiredAt.GetValueOrDefault(overlay.Id);
-            var context = steps.Count == 0 ? null
-                : new AnimationContext(firedAt, dismissHostTime: overlayDismissAt.TryGetValue(overlay.Id, out var dismiss) ? dismiss : null);
-            foreach (var o in objects)
-            {
-                var items = SlideSceneBuilder.RenderItems(o, null, null, canvas, $"overlay-{overlay.Id}-{o.Id}",
-                    wiring.MaskedBy.GetValueOrDefault(o.Id), wiring.Mattes.Contains(o.Id) ? o.Id : null);
-                foreach (var item in AnimatedItems.For(o, items, steps.GetValueOrDefault(o.Id) ?? [], null, null, canvas, context, firedAt))
-                    scene.AddItem(item, layer);
-            }
-        }
+            AddOverlay(scene, overlay, canvas, overlayFiredAt.GetValueOrDefault(overlay.Id),
+                overlayDismissAt.TryGetValue(overlay.Id, out var dismiss) ? dismiss : null, resolveLinkedText);
+        AddCornerLogos(scene, canvas);
 
         // The alert, on its own layer, through its theme's Alerts design (or the amber band); hidden on a flash's off beat.
         if (LiveAlert is { ShowsOnAudience: true } alert && AlertVisible)
@@ -686,6 +672,25 @@ public sealed partial class ShowState
                 scene.AddItem(item, LayerKinds.Parse(alert.Layer) ?? LayerKind.Alerts);
         }
         return scene;
+    }
+
+    /// <summary>One overlay's pieces on its layer, with its steps and the clock it was put up (and taken down) by.</summary>
+    private static void AddOverlay(AnimatedScene scene, Overlay overlay, SceneSize canvas, double firedAt, double? dismissedAt,
+        Func<IReadOnlyList<SlideObject>, List<SlideObject>>? resolveLinkedText)
+    {
+        var layer = LayerKinds.Parse(overlay.Layer) ?? LayerKind.Overlays;
+        IReadOnlyList<SlideObject> objects = overlay.Objects;
+        if (resolveLinkedText is not null) objects = resolveLinkedText(objects);
+        var wiring = SlideSceneBuilder.MaskWiring(objects);
+        var steps = AnimationSequence.SceneSteps(objects, overlay.AnimationOrder);
+        var context = steps.Count == 0 ? null : new AnimationContext(firedAt, dismissHostTime: dismissedAt);
+        foreach (var o in objects)
+        {
+            var items = SlideSceneBuilder.RenderItems(o, null, null, canvas, $"overlay-{overlay.Id}-{o.Id}",
+                wiring.MaskedBy.GetValueOrDefault(o.Id), wiring.Mattes.Contains(o.Id) ? o.Id : null);
+            foreach (var item in AnimatedItems.For(o, items, steps.GetValueOrDefault(o.Id) ?? [], null, null, canvas, context, firedAt))
+                scene.AddItem(item, layer);
+        }
     }
 
     /// <summary>
