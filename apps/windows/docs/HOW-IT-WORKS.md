@@ -1436,6 +1436,17 @@ The key feed's pictures are checked dot by dot in the self-test. It has not been
 
 Tests: `tests/MxU.Slides.Core.Tests/Branding/` (where the logo sits, the steps each motion makes, Clear leaving it up, the next logo waiting for the last to go, a key feed keeping it, and the cut-out on a made-up ring). The self-test's `CornerLogo` section (`Infrastructure/SelfTest.CornerLogo.cs`, pictures `13-logo-…`) adds two made-up logos, one on a white page, switches the logo on over a background, and checks the dots a TV screen and a green key feed were really sent.
 
+## 76. One press of Next per slide, in every look (20 December 2026)
+
+While writing the volunteer training, we walked every step in the app. In the default look (Clean Geometric) and most of the others, each lyric slide took **two** presses of Next. The first press played the words' exit and left the TV blank; the label above the preview said "build 1 of 1". The second press brought the next slide. The Mac does the same, on purpose: its designs let the words leave on a click. Section 70 had already removed that click from Covenant and Anthem. Now every look works that way.
+
+- **New designs.** Both theme builders (`StarterPacks.cs` for the Mac's four looks, `StarterPacks.Worship.cs` for the rest) run every slide through `StarterPacks.StayingUntilTheNextSlide`. On a slide whose name starts with "Lyrics" or "Verse", it takes away every exit and its place in the order. The words still arrive with the look's motion. The slide transition takes them away when the next slide comes.
+- **Libraries that already exist.** A library keeps its own copy of each look (section 70). So `LibrarySeeder.OnePressWords` runs once per library. It removes those exits from the saved looks and keeps every other edit, such as a renamed look or a changed colour. A small file beside the library, `windows-one-press.txt`, records that this has been done. If you later add an exit back by hand, it stays.
+- **Overlays keep their exits.** A lyric or verse lower third used as an overlay still leaves smoothly when you take it down.
+- **The shared files are the Mac's format.** Nothing new is written into them: a slide design simply has fewer animation steps. A Mac opening the same library sees words that change with the slide transition.
+
+Tests: `HouseLookTests.EveryLooksLyricAndVerseSlidesTakeOnePressOfNext` and `OnePressWordsTests`. The self-test now checks that one press of Next on Amazing Grace moves straight from Verse 1 to the next slide.
+
 ## Things to try, to learn by doing
 
 1. **Add a section name.** Make "Spontaneous" a recognised label. In `Lyrics/Reflow.cs`, add it to the list of names just above `LabelPattern`, then add a test in `ReflowTests.cs` and run `dotnet test`.

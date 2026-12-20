@@ -325,6 +325,7 @@ The Mac's tests for the files in these four tables are ported with them. Each ph
 
 ## Windows-only
 
+- **A deliberate difference from the Mac:** every starter look's lyric and verse slide designs have no exits, so one press of Next moves to the next slide (`StarterPacks.StayingUntilTheNextSlide`, `LibrarySeeder.OnePressWords`). On the Mac the words leave on a click first. When porting a change to `StarterPacks.swift`, keep this.
 - `Lyrics/SongEditing.cs`: editing a song as text, and play orders like `V1, C x2`.
 - `Infrastructure/SelfTest.cs`
 - `Infrastructure/StarterBackgrounds.cs`

@@ -78,27 +78,25 @@ public sealed partial class SelfTest(MainWindow window, MainViewModel model, str
             await Snapshot("03-audience-frame", model.Show.Scene());
             await Snapshot("03-stage-frame", model.StageScene());
 
-            // The starter lyric designs animate: the words rise in when a slide fires, and their Out is a click,
-            // so (as on the Mac) the first Next plays the Out and the second moves on.
-            Check("the lyric design brings the words in on its own", model.Show.SlideAnimationContext is not null && model.Show.SlideClickCount == 1);
+            // The starter lyric designs animate: the words rise in when a slide fires. On Windows they have no
+            // clicked exit (a change from the Mac), so one press of Next moves straight to the next slide.
+            Check("the lyric design brings the words in on its own", model.Show.SlideAnimationContext is not null && model.Show.SlideAdvanceCount == 0);
             Check("a fired slide settles (no frames needed once its In finishes)",
                 !Core.Animation.AnimationTimeline.IsAnimating(model.Show.AnimatedScene(), Core.Scene.ShowState.HostClock() + 5));
-            await Step("04-build-out", () => model.NextCommand.Execute(null), settle: 900);
-            Check("Next first plays the words' Out and stays on the slide", model.Show.SlideAnimationStep == (1, 1)
-                && AudienceText().Contains("Amazing grace", StringComparison.OrdinalIgnoreCase) && VisibleAudienceText().Length == 0);
-            Check("the live label shows the build", model.LiveDetail.Contains("build 1 of 1"));
-            model.PreviousCommand.Execute(null);
-            Check("Previous takes the Out back", model.Show.SlideAnimationStep == (0, 1));
-            await Step("04-next", () => model.NextSkippingBuildsCommand.Execute(null), settle: 1200);
-            Check("Alt+Right skips the builds to the following slide", AudienceText().Contains("I once was lost", StringComparison.OrdinalIgnoreCase)
+            await Step("04-next", () => model.NextCommand.Execute(null), settle: 1200);
+            Check("one press of Next moves to the following slide, no blank screen between", AudienceText().Contains("I once was lost", StringComparison.OrdinalIgnoreCase)
                 && VisibleAudienceText().Contains("I once was lost", StringComparison.OrdinalIgnoreCase));
+            Check("the live label shows no build", !model.LiveDetail.Contains("build"));
+            model.PreviousCommand.Execute(null);
+            Check("Previous goes back to Verse 1", AudienceText().Contains("Amazing grace", StringComparison.OrdinalIgnoreCase));
+            model.NextSkippingBuildsCommand.Execute(null);
+            Check("Alt+Right moves on as well", AudienceText().Contains("I once was lost", StringComparison.OrdinalIgnoreCase));
 
             if (model.Settings.MidiMap.Resolve(0x90, 12, 100) is { } midiNext)
             {
                 model.HandleMidi(midiNext.Command, midiNext.Velocity);
-                model.HandleMidi(midiNext.Command, midiNext.Velocity);
                 await Delay(400);
-                Check("MIDI note C-1 (12) advances (Out, then the next slide)", AudienceText().Contains("'Twas grace", StringComparison.OrdinalIgnoreCase));
+                Check("MIDI note C-1 (12) advances to the next slide in one press", AudienceText().Contains("'Twas grace", StringComparison.OrdinalIgnoreCase));
                 var previous = model.Settings.MidiMap.Resolve(0x90, 13, 100)!.Value;
                 model.HandleMidi(previous.Command, previous.Velocity);
                 await Delay(400);
@@ -513,11 +511,10 @@ public sealed partial class SelfTest(MainWindow window, MainViewModel model, str
             var status = await http.GetStringAsync("/v1/status");
             Check("GET /v1/status reports the live slide", status.Contains(song.Id) && status.Contains("\"slideIndex\":1"));
             await http.PostAsync("/v1/show/advance", Json("{\"steps\":1}"));
-            Check("POST /v1/show/advance plays the slide's build first", model.Show.SlideAnimationStep == (1, 1)
-                && (await http.GetStringAsync("/v1/status")).Contains("\"stepIndex\":1"));
+            Check("POST /v1/show/advance moves to the next slide in one step", AudienceText().Contains("I once was lost", StringComparison.OrdinalIgnoreCase));
             await http.PostAsync("/v1/show/advance", Json("{\"steps\":-1}"));
             await http.PostAsync("/v1/show/advance", Json("{\"steps\":1,\"settled\":true}"));
-            Check("POST /v1/show/advance with settled skips to the next slide", AudienceText().Contains("I once was lost", StringComparison.OrdinalIgnoreCase));
+            Check("POST /v1/show/advance with settled moves on too", AudienceText().Contains("I once was lost", StringComparison.OrdinalIgnoreCase));
             var outOfRange = await http.PostAsync("/v1/show/slide", Json($"{{\"presentationId\":\"{song.Id}\",\"slideIndex\":99}}"));
             Check("an out-of-range slide is a 400 with a reason", outOfRange.StatusCode == HttpStatusCode.BadRequest
                 && (await outOfRange.Content.ReadAsStringAsync()).Contains("out of range"));

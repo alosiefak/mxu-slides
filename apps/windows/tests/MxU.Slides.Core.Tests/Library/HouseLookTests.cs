@@ -306,10 +306,29 @@ public class HouseLookTests : ScratchFolderTest
             // …and nothing on it leaves by itself (the reference line once faded out right after it came in).
             Assert.DoesNotContain(design.Objects.SelectMany(o => o.AnimationSteps ?? []), st => st.Kind == AnimationKind.Out);
         }
-        // The other looks keep their exits (the Mac's behaviour).
-        var arena = StarterPack.Arena.MakeTheme().Slides!.Single(s => s.Name == "Lyrics");
-        Assert.Equal(1, AnimationSequence.AdvanceCount(arena.Objects, arena.AnimationOrder));
     }
+
+    [Theory]
+    [MemberData(nameof(AllPacks))]
+    public void EveryLooksLyricAndVerseSlidesTakeOnePressOfNext(StarterPack pack)
+    {
+        // Seen in volunteer training (2026-12-20): the Mac's looks (Clean Geometric, the default, and the
+        // rest) also blanked the screen on the first press. Windows drops those exits in every look.
+        var designs = pack.MakeTheme().Slides!.Where(s => s.Name.StartsWith("Lyrics", StringComparison.Ordinal) || s.Name.StartsWith("Verse", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(designs);
+        foreach (var design in designs)
+        {
+            Assert.True(AnimationSequence.AdvanceCount(design.Objects, design.AnimationOrder) == 0, $"{pack}/{design.Name} takes extra presses");
+            Assert.DoesNotContain(design.Objects.SelectMany(o => o.AnimationSteps ?? []), st => st.Kind == AnimationKind.Out);
+            // The words still arrive with the look's motion.
+            Assert.Contains(design.Objects.SelectMany(o => o.AnimationSteps ?? []), st => st.Kind == AnimationKind.In);
+        }
+        // Overlays keep their exits: they leave when they are taken down.
+        Assert.All(pack.MakeOverlays().Where(o => o.Id.EndsWith(".scriptureVerse", StringComparison.Ordinal)),
+            o => Assert.Contains(o.Objects.SelectMany(x => x.AnimationSteps ?? []), st => st.Kind == AnimationKind.Out));
+    }
+
+    public static TheoryData<StarterPack> AllPacks() => [.. StarterPacks.All];
 
     [Theory]
     [MemberData(nameof(HousePacks))]

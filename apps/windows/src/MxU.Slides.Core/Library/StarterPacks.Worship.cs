@@ -30,6 +30,9 @@ public static partial class StarterPacks
     /// <summary>The church's two house looks (Phase 16): every word in a font with Yoruba's letters, and camera designs.</summary>
     public static bool IsHouseLook(this StarterPack pack) => pack is StarterPack.Covenant or StarterPack.Anthem;
 
+    /// <summary>Takes every exit off a lyric or verse design, so it takes one press of Next (see the builder's own).</summary>
+    internal static void StayingUntilTheNextSlide(Slide slide) => WorshipBuilder.StayingUntilTheNextSlide(slide);
+
     /// <summary>
     /// How far a house look's lyrics may shrink to keep a line unbroken: to 72 % of their size (Covenant's
     /// 150 pt to 108 pt, whose capitals are still 6.5 cm tall on the 75-inch TV). "Thy kingdom come, O God,"
@@ -375,20 +378,6 @@ public static partial class StarterPacks
         {
             Slide FromOverlay(Overlay overlay, string item, string name, string folder)
             {
-                // Used as a slide, a house look's lyric or verse third drops its words' clicked exit (see WordsOut):
-                // one press of Next per slide. As an overlay it keeps it, to leave when it is taken down.
-                if (pack.IsHouseLook() && (item.StartsWith("lyrics", StringComparison.Ordinal) || item.StartsWith("verse", StringComparison.Ordinal)))
-                {
-                    var exits = overlay.Objects.SelectMany(o => o.AnimationSteps ?? [])
-                        .Where(st => st.Kind == AnimationKind.Out && st.Trigger == AnimationTrigger.OnClick && (st.Id.EndsWith(".text.out", StringComparison.Ordinal) || st.Id.EndsWith(".verse.out", StringComparison.Ordinal)))
-                        .Select(st => st.Id).ToHashSet(StringComparer.Ordinal);
-                    foreach (var o in overlay.Objects.Where(o => o.AnimationSteps is not null))
-                    {
-                        o.AnimationSteps = [.. o.AnimationSteps!.Where(st => !exits.Contains(st.Id))];
-                        if (o.AnimationSteps.Count == 0) o.AnimationSteps = null;
-                    }
-                    overlay.AnimationOrder = overlay.AnimationOrder?.Where(id => !exits.Contains(id)).ToList();
-                }
                 return new()
                 {
                     Id = $"{ThemeId}.{item}", Name = name, Objects = overlay.Objects, AnimationOrder = overlay.AnimationOrder, Folder = folder,
@@ -420,7 +409,8 @@ public static partial class StarterPacks
                 FromOverlay(CallToActionSide($"{ThemeId}.ctaSide"), "ctaSide", "Call to Action (Side Third)", "Side Thirds"),
             ]);
             slides.AddRange(PhotoDesigns("Side Thirds"));
-            if (pack.IsHouseLook()) foreach (var slide in slides) StayingUntilTheNextSlide(slide);
+            // Every look, not just the house ones: one press of Next per lyric or verse slide (see below).
+            foreach (var slide in slides) StayingUntilTheNextSlide(slide);
             return new Theme
             {
                 Id = ThemeId, Name = pack.Title(), FontFamily = look.Body, FontSize = 72,
@@ -429,12 +419,12 @@ public static partial class StarterPacks
         }
 
         /// <summary>
-        /// A house look's lyric and verse slide designs have no exits at all. Every clicked exit is a press of
+        /// A look's lyric and verse slide designs have no exits at all (a change from the Mac, which keeps them). Every clicked exit is a press of
         /// Next of its own, and once the words' exit is gone, the rule's, plate's and reference's exits that
         /// were chained to it would play straight after their entrances and leave the words alone (seen on the
         /// TV, 2026-12-04: the reference line vanished). The slide transition takes everything away instead.
         /// </summary>
-        private static void StayingUntilTheNextSlide(Slide slide)
+        internal static void StayingUntilTheNextSlide(Slide slide)
         {
             if (!slide.Name.StartsWith("Lyrics", StringComparison.Ordinal) && !slide.Name.StartsWith("Verse", StringComparison.Ordinal)) return;
             var exits = new HashSet<string>(StringComparer.Ordinal);

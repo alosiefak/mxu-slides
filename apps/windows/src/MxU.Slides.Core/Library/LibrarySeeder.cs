@@ -66,6 +66,31 @@ public static class LibrarySeeder
             LibraryStore.AtomicWrite(marker, System.Text.Encoding.UTF8.GetBytes(StarterPacks.Revision.ToString(CultureInfo.InvariantCulture)));
         AddWindowsStarters(library);
         RefreshHouseLooks(library);
+        OnePressWords(library);
+    }
+
+    private const string OnePressFile = "windows-one-press.txt";
+
+    /// <summary>
+    /// Once per library: takes the clicked exits off the lyric and verse designs of the starter looks
+    /// already saved in it, so each slide takes one press of Next instead of two (the first used to blank
+    /// the screen). New builds make the looks that way (StarterPacks.StayingUntilTheNextSlide); this
+    /// brings older copies along. Only those exits change: anything else edited in a look is kept. A note
+    /// beside the library (windows-one-press.txt) stops it running again, so an exit someone adds back by
+    /// hand stays.
+    /// </summary>
+    internal static void OnePressWords(LibraryStore library)
+    {
+        var marker = Path.Combine(library.Root, OnePressFile);
+        if (File.Exists(marker)) return;
+        foreach (var pack in StarterPacks.All)
+        {
+            if (library.Get<Theme>(pack.ThemeId()) is not { } stored) continue;
+            var copy = Json.MxuJson.Clone(stored);
+            foreach (var slide in copy.Slides ?? []) StarterPacks.StayingUntilTheNextSlide(slide);
+            if (!Json.MxuJson.StructurallyEqual(copy, stored)) library.Save(copy);
+        }
+        LibraryStore.AtomicWrite(marker, System.Text.Encoding.UTF8.GetBytes("1\n"));
     }
 
     private const string HouseLooksFile = "windows-house-looks.txt";

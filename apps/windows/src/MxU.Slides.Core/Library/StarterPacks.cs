@@ -332,6 +332,8 @@ public static partial class StarterPacks
                 FromOverlay(CallToAction($"{ThemeId}.ctaSide", CardLayout.SideThird), "ctaSide", "Call to Action (Side Third)", $"{ThemeId}.ctaSide.head", folder: "Side Thirds"),
             ]);
             slides.AddRange(PhotoDesigns("Side Thirds"));
+            // One press of Next per lyric or verse slide, as in the worship looks (a change from the Mac).
+            foreach (var slide in slides) WorshipBuilder.StayingUntilTheNextSlide(slide);
             return new Theme
             {
                 Id = ThemeId, Name = pack.Title(), FontFamily = look.Body, FontSize = 72,
