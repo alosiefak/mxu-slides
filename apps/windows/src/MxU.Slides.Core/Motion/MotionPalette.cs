@@ -27,6 +27,11 @@ public sealed record MotionPalette(string Name, IReadOnlyList<string> Colors)
         new("Lent", ["#08030C", "#2B0F3A", "#5E2A7E", "#C9A7E0"]),
         new("Easter", ["#0C0A08", "#3B2F1E", "#D9BF85", "#FFF6E0"]),
         new("Pentecost", ["#0A0201", "#6B0F05", "#E2401B", "#FFB347"]),
+        // Phase 19: colourful sets for openers and the season's services.
+        new("Carnival", ["#0B0420", "#3A0CA3", "#F72585", "#FFD60A"]),
+        new("Christmas Gold", ["#080503", "#4A0B10", "#A8782A", "#FFE6A8"]),
+        new("Easter Morning", ["#0A0B12", "#2E3A6B", "#E9A6C0", "#FFF3C4"]),
+        new("Harvest", ["#0B0602", "#4A2A08", "#C8641E", "#F6C453"]),
     ];
 
     /// <summary>The preset called <paramref name="name"/> (any case), or null.</summary>

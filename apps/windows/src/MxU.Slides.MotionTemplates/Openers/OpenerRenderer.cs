@@ -25,8 +25,14 @@ namespace MxU.Slides.MotionTemplates.Openers;
 /// The drawing is Skia's (the library that draws the motion templates, already in this project).
 /// The same class draws the window's small live preview and the final video, so what you see is
 /// what you get. Use from one thread.
+/// <para>
+/// Phase 19 adds the production in <c>OpenerRenderer.Motion.cs</c>: a camera that moves the
+/// background, pictures and words by different amounts; particles; words and letters that move
+/// one by one (cut from the line's sprite, so it's still drawn once); a light sweep, glint and
+/// glow; colour shapes, date chips and split layouts; cinema bars, film grain and a flash.
+/// </para>
 /// </summary>
-public sealed class OpenerRenderer : IDisposable
+public sealed partial class OpenerRenderer : IDisposable
 {
     private const int KeptSprites = 96;
     private const int Bands = 12;
@@ -73,6 +79,9 @@ public sealed class OpenerRenderer : IDisposable
         textFace = Face(look.TextFont);
         // The palette's highlight (its last colour) is the accent: it always goes with the background.
         accent = SKColor.TryParse(plan.Background.Colors[^1], out var highlight) ? highlight : SKColors.White;
+        style = look.Style;
+        colours = [.. plan.Background.Colors.Select(c => SKColor.TryParse(c, out var colour) ? colour : SKColors.White)];
+        MakeLightPictures();
     }
 
     public int Width { get; }
@@ -96,28 +105,66 @@ public sealed class OpenerRenderer : IDisposable
             canvas.Clear(SKColors.Black);
             return;
         }
+        var camera = frame.Camera ?? OpenerCamera.Still;
         if (frame.ShowBackground)
         {
             background.Render(frame.BackgroundPhase, ((grain % plan.FrameCount) + plan.FrameCount) % plan.FrameCount, MotionPixelFormat.Bgra32, backgroundPixels);
+            // The particles go into the background's own (half-size) picture: they're soft, so
+            // nothing is lost, and it's a quarter of the work of drawing them over the full frame.
+            // The film grain too: it's in the picture behind the words, at a quarter of the cost of
+            // laying it over the whole frame (Phase 19's speed review), and it shrinks with the preview.
+            var loopFrame = ((grain % plan.FrameCount) + plan.FrameCount) % plan.FrameCount;
+            if (frame.Particles is { Count: > 0 } || style.Grain)
+            {
+                using var onBackground = new SKCanvas(backgroundBitmap);
+                if (style.Grain) DrawGrain(onBackground, background.Width, background.Height, loopFrame);
+                onBackground.Scale(background.Width / (float)Width);
+                if (frame.Particles is { Count: > 0 } particles) DrawParticles(onBackground, particles);
+                onBackground.Flush();
+            }
             backgroundBitmap.NotifyPixelsChanged();
             using var image = SKImage.FromBitmap(backgroundBitmap);
-            if (background.Width == Width) canvas.DrawImage(image, 0, 0);
-            else Banded(target, part => part.DrawImage(image, new SKRect(0, 0, Width, Height), new SKSamplingOptions(SKCubicResampler.Mitchell)));
+            var view = camera.Layer(OpenerCamera.BackgroundDepth);
+            if (background.Width == Width && view.IsStill && style.Drift <= 0) canvas.DrawImage(image, 0, 0);
+            else
+            {
+                // A drifting camera needs a little picture beyond each edge, so the background is drawn a touch bigger.
+                var room = 1 + 5 * style.Drift;
+                var dest = Centred(Width * view.Zoom * room, Height * view.Zoom * room, view.X * Height, view.Y * Height);
+                Banded(target, part => part.DrawImage(image, dest, new SKSamplingOptions(SKCubicResampler.Mitchell)));
+            }
         }
         else
         {
             canvas.Clear(SKColors.Black);
         }
 
-        foreach (var shot in frame.Shots) DrawShot(target, shot);
+        var shotView = camera.Layer(OpenerCamera.PictureDepth);
+        foreach (var shot in frame.Shots) DrawShot(target, shot, shotView);
         pictures.KeepOnlyClips(frame.Shots.Select(s => s.Path));
-        foreach (var card in frame.Cards) DrawCard(canvas, card);
+        if (frame.Scrim > 0)
+        {
+            using var scrim = new SKPaint { Color = SKColors.Black.WithAlpha(Alpha(frame.Scrim)) };
+            canvas.DrawRect(0, 0, Width, Height, scrim);
+        }
+
+        var words = camera.Layer(OpenerCamera.WordsDepth);
+        foreach (var card in frame.Cards)
+        {
+            canvas.Save();
+            Apply(canvas, words);
+            DrawCard(canvas, card, frame.BackgroundPhase);
+            canvas.Restore();
+        }
+
+        if (frame.Letterbox > 0) DrawLetterbox(canvas, frame.Letterbox);
 
         if (frame.Black > 0)
         {
             using var black = new SKPaint { Color = SKColors.Black.WithAlpha(Alpha(frame.Black)) };
             canvas.DrawRect(0, 0, Width, Height, black);
         }
+        if (frame.Flash > 0) DrawFlash(canvas, frame.Flash);
         canvas.Flush();
     }
 
@@ -125,7 +172,7 @@ public sealed class OpenerRenderer : IDisposable
 
     private static readonly SKSamplingOptions Smooth = new(SKFilterMode.Linear, SKMipmapMode.None);
 
-    private void DrawShot(LottieFrame target, OpenerShot shot)
+    private void DrawShot(LottieFrame target, OpenerShot shot, OpenerCamera view)
     {
         if (shot.Opacity <= 0) return;
         if (OpenerPictures.IsVideo(shot.Path))
@@ -136,7 +183,7 @@ public sealed class OpenerRenderer : IDisposable
             {
                 clipBitmap.InstallPixels(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Opaque), handle.AddrOfPinnedObject(), w * 4);
                 using var frame = SKImage.FromBitmap(clipBitmap);
-                Banded(target, part => Fill(part, frame, null, shot));
+                Banded(target, part => Viewed(part, view, () => Fill(part, frame, null, shot)));
             }
             finally
             {
@@ -144,7 +191,7 @@ public sealed class OpenerRenderer : IDisposable
             }
             return;
         }
-        if (pictures.Get(shot.Path) is { } picture) Banded(target, part => Fill(part, picture.Image, picture.Blurred, shot));
+        if (pictures.Get(shot.Path) is { } picture) Banded(target, part => Viewed(part, view, () => Fill(part, picture.Image, picture.Blurred, shot)));
     }
 
     /// <summary>
@@ -218,25 +265,66 @@ public sealed class OpenerRenderer : IDisposable
 
     // MARK: Words
 
-    /// <summary>A line of words drawn once, shadow and all, to be placed many times. <see cref="Pad"/> is the room left round it for the shadow.</summary>
+    /// <summary>
+    /// A line of words drawn once, shadow and all, to be placed many times. <see cref="Pad"/> is
+    /// the room left round it for the shadow. Phase 19 keeps, beside it: <see cref="Units"/>, where
+    /// each word or letter sits in the picture (so each can be cut out and moved on its own);
+    /// <see cref="Size"/>, the letter size (a piece's motion is in ems of it); and for a title,
+    /// <see cref="Bare"/> (the words without their shadow, for the light sweep) and
+    /// <see cref="Glow"/> (the words blurred, for the bloom).
+    /// </summary>
     private sealed record Sprite(SKImage Image, float Width, float Height, float Pad) : IDisposable
     {
-        public void Dispose() => Image.Dispose();
+        public IReadOnlyList<Unit> Units { get; init; } = [];
+
+        public float Size { get; init; }
+
+        public float CapHeight { get; init; }
+
+        public SKImage? Bare { get; init; }
+
+        public SKImage? Glow { get; init; }
+
+        public void Dispose()
+        {
+            Image.Dispose();
+            Bare?.Dispose();
+            Glow?.Dispose();
+        }
     }
 
-    private void DrawCard(SKCanvas canvas, OpenerCard card)
+    /// <summary>One word or letter of a sprite: the part of its picture it fills (pieces tile the whole picture), and how far its middle is from its line's, in ems.</summary>
+    private readonly record struct Unit(SKRect Slice, float FromCentre);
+
+    private void DrawCard(SKCanvas canvas, OpenerCard card, double phase)
     {
         float h = Height, w = Width;
         var margin = 0.08f * w;
-        var besidePicture = card is { Picture: not null, PictureBeside: true } ? pictures.Get(card.Picture) : null;
-        var abovePicture = card is { Picture: not null, PictureBeside: false } ? pictures.Get(card.Picture) : null;
+        var picture = card.Picture is not null ? pictures.Get(card.Picture) : null;
+        // A split wants a photo; a logo or other see-through picture keeps its panel (Phase 13's way).
+        var layout = card.Layout switch
+        {
+            OpenerLayout.Split when picture is { HasAlpha: false } => OpenerLayout.Split,
+            OpenerLayout.Giving when picture is not null => OpenerLayout.Giving,
+            _ => OpenerLayout.Stack,
+        };
+        var besidePicture = layout == OpenerLayout.Stack && card is { PictureBeside: true } ? picture : null;
+        var abovePicture = layout == OpenerLayout.Stack && card is { Picture: not null, PictureBeside: false } ? picture : null;
+        if (style.Shape == AccentShape.Blobs) DrawBlobs(canvas, card.Accent, phase, layout != OpenerLayout.Stack || besidePicture is not null);
+
         // The words' column: the whole width, or the left half when a picture has the right.
-        var column = besidePicture is null ? new SKRect(margin, 0, w - margin, h) : new SKRect(margin, 0, 0.5f * w, h);
+        var column = layout switch
+        {
+            OpenerLayout.Split => new SKRect(margin * 0.8f, 0, 0.5f * w - 0.03f * w, h),
+            OpenerLayout.Giving => new SKRect(margin, 0, 0.56f * w, h),
+            _ => besidePicture is null ? new SKRect(margin, 0, w - margin, h) : new SKRect(margin, 0, 0.5f * w, h),
+        };
         var bar = look.Left ? 0.034f * h : 0;
         var wrapWidth = column.Width - bar;
 
         // Lay the blocks out top to bottom, then centre the stack.
         var blocks = new List<(Sprite? Sprite, OpenerLine? Line, float Height, float GapAfter, bool Rule)>();
+        if (card.Chip is not null) blocks.Add((null, null, ChipHeight, 0.05f * h, false));
         if (abovePicture is not null) blocks.Add((null, null, 0.26f * h, 0.045f * h, false));
         for (var i = 0; i < card.Lines.Count; i++)
         {
@@ -247,37 +335,56 @@ public sealed class OpenerRenderer : IDisposable
             {
                 (OpenerRole.Kicker, _) => 0.034f * h,
                 (OpenerRole.Digits, _) => 0.045f * h,
-                (OpenerRole.Title, OpenerRole.Body) => 0.05f * h,
+                (OpenerRole.Title or OpenerRole.Hero, OpenerRole.Body) => 0.05f * h,
                 _ => 0.034f * h,
             };
-            var rule = look.Rule && line.Role == OpenerRole.Title && next is not null;
+            var rule = look.Rule && IsTitle(line.Role) && next is not null;
             blocks.Add((sprite, line, sprite.Height, rule ? gap * 2f : gap, rule));
         }
         var total = blocks.Sum(b => b.Height + b.GapAfter);
         var y = (h - total) / 2;
         var top = y;
 
+        // A tall card (long words, a chip, a picture) is shrunk to fit inside the title-safe area, or
+        // between the cinema bars when the look has them, with room for the camera's push.
+        var edge = style.Letterbox ? LetterboxBar + 0.03f * h : 0.06f * h;
+        var room = (h - 2 * edge) / 1.1f;
+        var fit = total > room ? room / total : 1f;
+        canvas.Save();
+        if (fit < 1) canvas.Scale(fit, fit, look.Left || layout != OpenerLayout.Stack ? column.Left : column.MidX, h / 2);
+        var firstKicker = true;
+        var left = float.MaxValue;
+        var right = float.MinValue;
+
         foreach (var (sprite, line, blockHeight, gapAfter, rule) in blocks)
         {
             if (sprite is null || line is null)
             {
-                DrawContained(canvas, abovePicture!, new SKRect(column.MidX - 0.3f * w, y, column.MidX + 0.3f * w, y + blockHeight), card.PictureOpacity);
+                if (card.Chip is { } chip && blockHeight == ChipHeight && y == top)
+                    DrawChip(canvas, chip, look.Left || layout != OpenerLayout.Stack ? column.Left + bar : column.MidX - ChipWidth(chip) / 2, y, card.Accent);
+                else
+                    DrawContained(canvas, abovePicture!, new SKRect(column.MidX - 0.3f * w, y, column.MidX + 0.3f * w, y + blockHeight), card.PictureOpacity);
             }
-            else if (line.Opacity > 0)
+            else
             {
                 var x = look.Left ? column.Left + bar : column.MidX - sprite.Width / 2;
-                var centre = new SKPoint(x + sprite.Width / 2 + (float)(line.Slide * h), y + blockHeight / 2 + (float)(line.Rise * h));
-                var (sw, sh) = ((sprite.Width + 2 * sprite.Pad) * (float)line.Scale, (sprite.Height + 2 * sprite.Pad) * (float)line.Scale);
-                using var paint = new SKPaint { Color = SKColors.White.WithAlpha(Alpha(line.Opacity)) };
-                canvas.DrawImage(sprite.Image, new SKRect(centre.X - sw / 2, centre.Y - sh / 2, centre.X + sw / 2, centre.Y + sh / 2), Smooth, paint);
+                left = Math.Min(left, x);
+                right = Math.Max(right, x + sprite.Width);
+                if (style.Shape == AccentShape.Block && line.Role is OpenerRole.Subtitle or OpenerRole.Kicker)
+                    DrawTag(canvas, sprite, x, y, card.Accent * Math.Min(1, line.Opacity * 1.5));
+                if (style.Shape == AccentShape.Wings && line.Role == OpenerRole.Kicker && firstKicker)
+                    DrawWings(canvas, x, x + sprite.Width, y + blockHeight / 2, card.Accent * line.Opacity);
+                if (line.Role == OpenerRole.Kicker) firstKicker = false;
+                if (line.Opacity > 0 || line.Motion is not null) DrawLine(canvas, sprite, line, x, y, blockHeight, card);
             }
             if (rule && card.Accent > 0)
             {
                 // A short thin rule under the title, drawing outward from its middle.
                 var half = 0.05f * h * (float)card.Accent;
                 var ruleY = y + blockHeight + gapAfter / 2;
+                var mid = look.Left ? column.Left + bar + 0.05f * h : column.MidX;
                 using var paint = new SKPaint { Color = accent.WithAlpha(Alpha(card.Accent)), IsAntialias = true };
-                canvas.DrawRect(new SKRect(column.MidX - half, ruleY - 0.002f * h, column.MidX + half, ruleY + 0.002f * h), paint);
+                canvas.DrawRect(new SKRect(mid - half, ruleY - 0.002f * h, mid + half, ruleY + 0.002f * h), paint);
             }
             y += blockHeight + gapAfter;
         }
@@ -289,8 +396,14 @@ public sealed class OpenerRenderer : IDisposable
             var inset = 0.012f * h;
             canvas.DrawRect(new SKRect(column.Left, top + inset, column.Left + 0.009f * h, top + inset + (total - 2 * inset) * (float)card.Accent), paint);
         }
+        if (style.Shape == AccentShape.Frame && card.Accent > 0 && right > left)
+            DrawFrame(canvas, new SKRect(Math.Min(left, column.MidX - 0.2f * w) - 0.05f * h, top - 0.06f * h, Math.Max(right, column.MidX + 0.2f * w) + 0.05f * h, top + total + 0.06f * h), card.Accent);
 
-        if (besidePicture is not null && card.PictureOpacity > 0)
+        canvas.Restore();
+
+        if (layout == OpenerLayout.Split && picture is not null) DrawSplit(canvas, picture, card.PictureOpacity, card.Accent);
+        else if (layout == OpenerLayout.Giving && picture is not null) DrawGiving(canvas, picture, card.PictureOpacity, card.Accent);
+        else if (besidePicture is not null && card.PictureOpacity > 0)
         {
             var panel = new SKRect(0.56f * w, 0.17f * h, w - margin, 0.83f * h);
             if (besidePicture.HasAlpha)
@@ -312,6 +425,32 @@ public sealed class OpenerRenderer : IDisposable
         }
     }
 
+    /// <summary>
+    /// One line of words where its block puts it: as one piece in Phase 13's way (faded, risen,
+    /// slid, scaled), or, when the look moves it piece by piece, each word or letter cut from the
+    /// sprite and moved on its own. Then the title's glow and light sweep.
+    /// </summary>
+    private void DrawLine(SKCanvas canvas, Sprite sprite, OpenerLine line, float x, float y, float blockHeight, OpenerCard card)
+    {
+        float h = Height;
+        var (sw, sh) = (sprite.Width + 2 * sprite.Pad, sprite.Height + 2 * sprite.Pad);
+        if (line.Motion is not { } motion)
+        {
+            var centre = new SKPoint(x + sprite.Width / 2 + (float)(line.Slide * h), y + blockHeight / 2 + (float)(line.Rise * h));
+            var (scaledW, scaledH) = (sw * (float)line.Scale, sh * (float)line.Scale);
+            using var paint = new SKPaint { Color = SKColors.White.WithAlpha(Alpha(line.Opacity)) };
+            canvas.DrawImage(sprite.Image, new SKRect(centre.X - scaledW / 2, centre.Y - scaledH / 2, centre.X + scaledW / 2, centre.Y + scaledH / 2), Smooth, paint);
+            return;
+        }
+        // The sprite's picture is a whole number of pixels: placed at exactly its own size, its pieces fall where they were cut.
+        (sw, sh) = (sprite.Image.Width, sprite.Image.Height);
+        var place = new SKRect(x - sprite.Pad, y + blockHeight / 2 - (sprite.Height + 2 * sprite.Pad) / 2, x - sprite.Pad + sw, y + blockHeight / 2 - (sprite.Height + 2 * sprite.Pad) / 2 + sh);
+        DrawPieces(canvas, sprite, motion, place);
+        var restful = motion.Enter >= 1 && motion.Exit <= 0;
+        if (IsTitle(line.Role) && sprite.Glow is not null && card.Glow > 0) DrawGlow(canvas, sprite, place, card.Glow * line.Opacity);
+        if (IsTitle(line.Role) && restful && card.Sweep is > -0.3 and < 1.3) DrawSweep(canvas, sprite, place, card.Sweep);
+    }
+
     /// <summary>A picture shown whole inside <paramref name="box"/> (a logo is never cropped).</summary>
     private static void DrawContained(SKCanvas canvas, OpenerPictures.Picture picture, SKRect box, double opacity)
     {
@@ -331,9 +470,13 @@ public sealed class OpenerRenderer : IDisposable
         return role switch
         {
             OpenerRole.Title => (titleFace, (float)look.TitleSize * h, SKColors.White, (float)look.TitleTracking, look.Caps, look.Caps ? 1.08f : 1.16f),
+            OpenerRole.Hero => (titleFace, (float)Math.Min(0.2, look.TitleSize * 1.5) * h, SKColors.White, (float)look.TitleTracking, look.Caps, look.Caps ? 1.04f : 1.1f),
             OpenerRole.Kicker => (textFace, 0.034f * h, accent, 0.22f, true, 1.3f),
             OpenerRole.Subtitle => (textFace, 0.044f * h, soft, look.Id == "minimal" ? 0.08f : 0.005f, false, 1.3f),
             OpenerRole.Body => (textFace, 0.042f * h, soft, 0.005f, false, 1.42f),
+            OpenerRole.Badge => (titleFace, 0.095f * h, SKColors.White, 0, false, 1f),
+            // The weekday and month make sense of the number: big and heavy enough to read from the back of the hall.
+            OpenerRole.BadgeLabel => (titleFace, 0.045f * h, SKColors.White, 0.08f, true, 1f),
             // The clock, in the title's font. Bebas Neue is narrow, so it can stand taller.
             _ => (titleFace, (look.Id == "bold" ? 0.40f : 0.27f) * h, SKColors.White, 0, false, 1f),
         };
@@ -365,6 +508,8 @@ public sealed class OpenerRenderer : IDisposable
     {
         var (face, size, colour, tracking, caps, leading) = StyleOf(role);
         if (caps) text = text.ToUpperInvariant();
+        // Composed where Unicode can ("ẹ" one character, not e and a dot), so fewer accents stand alone.
+        text = text.Normalize(System.Text.NormalizationForm.FormC);
         // A character the look's font hasn't got (another alphabet, an emoji): the whole line goes in a Windows font that has it.
         using (var probe = new SKFont(face, size))
         {
@@ -376,7 +521,7 @@ public sealed class OpenerRenderer : IDisposable
         }
 
         // A title too long for three lines is set smaller, rather than running off the screen.
-        var maxLines = role switch { OpenerRole.Title => 3, OpenerRole.Body => 7, OpenerRole.Digits => 1, _ => 2 };
+        var maxLines = role switch { OpenerRole.Title => 3, OpenerRole.Hero => 2, OpenerRole.Body => 7, OpenerRole.Digits or OpenerRole.Badge or OpenerRole.BadgeLabel => 1, _ => 2 };
         SKFont font;
         List<(string Text, float Width)> lines;
         var shrink = 1f;
@@ -399,28 +544,117 @@ public sealed class OpenerRenderer : IDisposable
             // Measured from a real letter, not read from the font's own table, which some fonts leave empty or wrong.
             font.MeasureText(role == OpenerRole.Digits ? "0" : "H", out var capital);
             var capHeight = capital.Height > 0 ? -capital.Top : -metrics.Ascent * 0.72f;
-            var height = capHeight + lineHeight * (lines.Count - 1) + (role is OpenerRole.Digits ? 0 : metrics.Descent * 0.5f);
+            var height = capHeight + lineHeight * (lines.Count - 1) + (role is OpenerRole.Digits or OpenerRole.Badge or OpenerRole.BadgeLabel ? 0 : metrics.Descent * 0.5f);
             var blur = 0.011f * Height;
             var pad = (float)Math.Ceiling(blur * 3 + 0.02f * Height);
-            using var surface = SKSurface.Create(new SKImageInfo((int)Math.Ceiling(width + 2 * pad), (int)Math.Ceiling(height + 2 * pad), SKColorType.Bgra8888, SKAlphaType.Premul))
-                                ?? throw new InvalidOperationException("Skia can't make a picture for a line of words");
-            var canvas = surface.Canvas;
-            canvas.Clear(SKColors.Transparent);
             using var paint = new SKPaint
             {
                 Color = colour, IsAntialias = true,
                 ImageFilter = SKImageFilter.CreateDropShadow(0, 0.004f * Height, blur, blur, SKColors.Black.WithAlpha(150)),
             };
+            var info = new SKImageInfo((int)Math.Ceiling(width + 2 * pad), (int)Math.Ceiling(height + 2 * pad), SKColorType.Bgra8888, SKAlphaType.Premul);
+            var baselines = new float[lines.Count];
+            var starts = new float[lines.Count];
             for (var i = 0; i < lines.Count; i++)
             {
-                var x = pad + (look.Left ? 0 : (width - lines[i].Width) / 2);
-                var baseline = pad + capHeight + lineHeight * i;
-                if (role == OpenerRole.Digits) DrawDigits(canvas, font, lines[i].Text, x, baseline, paint);
-                else DrawTracked(canvas, font, lines[i].Text, x, baseline, tracking, paint);
+                starts[i] = pad + (look.Left ? 0 : (width - lines[i].Width) / 2);
+                baselines[i] = pad + capHeight + lineHeight * i;
             }
-            canvas.Flush();
-            return new Sprite(surface.Snapshot(), width, height, pad);
+            SKImage Draw(SKPaint with)
+            {
+                using var surface = SKSurface.Create(info) ?? throw new InvalidOperationException("Skia can't make a picture for a line of words");
+                var canvas = surface.Canvas;
+                canvas.Clear(SKColors.Transparent);
+                for (var i = 0; i < lines.Count; i++)
+                {
+                    if (role == OpenerRole.Digits) DrawDigits(canvas, font, lines[i].Text, starts[i], baselines[i], with);
+                    else DrawTracked(canvas, font, lines[i].Text, starts[i], baselines[i], tracking, with);
+                }
+                canvas.Flush();
+                return surface.Snapshot();
+            }
+
+            var image = Draw(paint);
+            // A title in a look with a light sweep or a glow keeps two more copies: bare, and blurred.
+            SKImage? bare = null, glow = null;
+            if (IsTitle(role) && (style.Sweep || style.Bloom > 0))
+            {
+                using var plain = new SKPaint { Color = colour, IsAntialias = true };
+                bare = Draw(plain);
+                var spread = Math.Min(font.Size * 0.16f, pad / 2.6f);
+                using var softBlur = SKImageFilter.CreateBlur(spread, spread);
+                using var soft = new SKPaint { Color = Lighter(accent), IsAntialias = true, ImageFilter = softBlur };
+                glow = Draw(soft);
+            }
+            var unit = UnitOf(role);
+            var units = unit == TextUnit.Line ? [] : Units(font, lines, starts, baselines, capHeight, tracking, unit, info.Width, info.Height);
+            return new Sprite(image, width, height, pad) { Units = units, Size = font.Size, CapHeight = capHeight, Bare = bare, Glow = glow };
         }
+    }
+
+    private static bool IsTitle(OpenerRole role) => role is OpenerRole.Title or OpenerRole.Hero;
+
+    /// <summary>The pieces a line of <paramref name="role"/> moves in, in this look: none for a line that moves as one.</summary>
+    private TextUnit UnitOf(OpenerRole role) => role switch
+    {
+        OpenerRole.Title or OpenerRole.Hero when style.Title != TextAnimator.None => style.TitleUnit,
+        OpenerRole.Digits or OpenerRole.Badge or OpenerRole.BadgeLabel or OpenerRole.Title or OpenerRole.Hero => TextUnit.Line,
+        _ => style.Text == TextAnimator.None ? TextUnit.Line : style.TextUnit,
+    };
+
+    /// <summary>
+    /// Cuts a sprite into its words or letters: the glyphs are placed exactly as
+    /// <see cref="DrawTracked"/> placed them (each its own width plus the tracking along from the
+    /// last), each piece runs to halfway to its neighbour, and each line of a wrapped title to
+    /// halfway to the next, so the pieces tile the whole picture: drawn at rest, they are the sprite.
+    /// </summary>
+    private static List<Unit> Units(SKFont font, List<(string Text, float Width)> lines, float[] starts, float[] baselines, float capHeight, float tracking,
+        TextUnit unit, int width, int height)
+    {
+        var result = new List<Unit>();
+        for (var row = 0; row < lines.Count; row++)
+        {
+            var text = lines[row].Text;
+            if (text.Length == 0) continue;
+            var widths = font.GetGlyphWidths(text);
+            var runes = text.EnumerateRunes().ToList();
+            if (widths.Length != runes.Count) continue;
+            // Each glyph's left and right, then the pieces as runs of them. An accent typed as its own
+            // character (Yoruba's ọ̀, ẹ́) sits on its letter and belongs to its piece: it never arrives on its own.
+            var pieces = new List<(float Left, float Right)>();
+            var at = starts[row];
+            var right = at;
+            var open = false;
+            for (var i = 0; i < runes.Count; i++)
+            {
+                if (IsMark(runes[i]))
+                {
+                    continue; // drawn centred over its letter, inside the letter's piece
+                }
+                var space = System.Text.Rune.IsWhiteSpace(runes[i]);
+                var (from, to) = (at, at + widths[i]);
+                at = to + tracking * font.Size;
+                right = to;
+                if (space)
+                {
+                    open = false;
+                    continue;
+                }
+                if (unit == TextUnit.Word && open) pieces[^1] = (pieces[^1].Left, to);
+                else pieces.Add((from, to));
+                open = true;
+            }
+            var rowTop = row == 0 ? 0 : (baselines[row - 1] + baselines[row] - capHeight) / 2;
+            var rowBottom = row == lines.Count - 1 ? height : (baselines[row] + baselines[row + 1] - capHeight) / 2;
+            var middle = (pieces.Count > 0 ? (pieces[0].Left + pieces[^1].Right) / 2 : 0);
+            for (var i = 0; i < pieces.Count; i++)
+            {
+                var l = i == 0 ? 0 : (pieces[i - 1].Right + pieces[i].Left) / 2;
+                var r = i == pieces.Count - 1 ? width : (pieces[i].Right + pieces[i + 1].Left) / 2;
+                result.Add(new Unit(new SKRect(l, rowTop, r, rowBottom), ((pieces[i].Left + pieces[i].Right) / 2 - middle) / font.Size));
+            }
+        }
+        return result;
     }
 
     /// <summary>Breaks text into lines no wider than <paramref name="maxWidth"/>, at spaces. A line break typed in is kept.</summary>
@@ -430,7 +664,7 @@ public sealed class OpenerRenderer : IDisposable
         foreach (var paragraph in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
         {
             var current = "";
-            foreach (var word in paragraph.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            foreach (var word in KeepTogether(paragraph.Split(' ', StringSplitOptions.RemoveEmptyEntries)))
             {
                 var trial = current.Length == 0 ? word : current + " " + word;
                 if (current.Length > 0 && Measure(font, trial, tracking) > maxWidth)
@@ -449,25 +683,83 @@ public sealed class OpenerRenderer : IDisposable
         return lines;
     }
 
-    /// <summary>A line's width with <paramref name="tracking"/> ems added between its letters (not after the last).</summary>
-    private static float Measure(SKFont font, string text, float tracking) =>
-        text.Length == 0 ? 0 : font.MeasureText(text) + tracking * font.Size * Math.Max(0, font.CountGlyphs(text) - 1);
+    /// <summary>
+    /// The words to wrap, with a short number kept with the word after it and a chapter and verse
+    /// with the word before it, so "2 Corinthians 9:7" or "6 pm" is never split across two lines.
+    /// </summary>
+    private static List<string> KeepTogether(string[] words)
+    {
+        var pieces = new List<string>();
+        for (var i = 0; i < words.Length; i++)
+        {
+            var word = i + 1 < words.Length && words[i].Length <= 2 && words[i].All(char.IsAsciiDigit) ? words[i] + " " + words[++i] : words[i];
+            if (pieces.Count > 0 && word.Length > 2 && char.IsAsciiDigit(word[0]) && word.Contains(':') && !word.Contains(' ')) pieces[^1] += " " + word;
+            else pieces.Add(word);
+        }
+        return pieces;
+    }
 
-    /// <summary>Draws a line with extra (or less) space between its letters: each glyph is placed by hand, its own width plus the tracking along from the last.</summary>
+    /// <summary>A line's width with <paramref name="tracking"/> ems added between its letters (not after the last). An accent typed on its own takes no room.</summary>
+    private static float Measure(SKFont font, string text, float tracking)
+    {
+        if (text.Length == 0) return 0;
+        var runes = text.EnumerateRunes().ToList();
+        var widths = font.GetGlyphWidths(text);
+        if (widths.Length != runes.Count) return font.MeasureText(text) + tracking * font.Size * Math.Max(0, runes.Count - 1);
+        var letters = 0;
+        var width = 0f;
+        for (var i = 0; i < runes.Count; i++)
+        {
+            if (IsMark(runes[i])) continue;
+            width += widths[i];
+            letters++;
+        }
+        return width + tracking * font.Size * Math.Max(0, letters - 1);
+    }
+
+    /// <summary>An accent that sits on the letter before it (a combining mark): it takes no tracking and is never a piece of its own.</summary>
+    internal static bool IsMark(System.Text.Rune rune) => System.Text.Rune.GetUnicodeCategory(rune) is
+        System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.SpacingCombiningMark or System.Globalization.UnicodeCategory.EnclosingMark;
+
+    /// <summary>
+    /// Draws a line, each glyph placed by hand when it needs to be: with extra (or less) space
+    /// between its letters (tracking), or with an accent typed as its own character (Yoruba's
+    /// ọ̀, ẹ́ have no single character). Skia's plain text drawing doesn't move such an accent onto
+    /// its letter (that's a text shaper's job, which the app doesn't have), so it's centred over
+    /// its letter here, and lifted over a capital, which is taller than the small letters it was drawn for.
+    /// </summary>
     private static void DrawTracked(SKCanvas canvas, SKFont font, string text, float x, float baseline, float tracking, SKPaint paint)
     {
         if (text.Length == 0) return;
-        var widths = font.GetGlyphWidths(text);
-        if (tracking == 0 || widths.Length != font.CountGlyphs(text))
+        var widths = font.GetGlyphWidths(text, out var bounds);
+        var runes = text.EnumerateRunes().ToList();
+        var marks = runes.Any(IsMark);
+        if ((tracking == 0 && !marks) || widths.Length != runes.Count)
         {
             canvas.DrawText(text, x, baseline, SKTextAlign.Left, font, paint);
             return;
         }
+        var metrics = font.Metrics;
+        var lift = Math.Max(0, metrics.CapHeight - metrics.XHeight);
         var positions = new SKPoint[widths.Length];
         var at = 0f;
+        var (baseLeft, baseWidth, baseIsCapital, stacked) = (0f, 0f, false, 0f);
         for (var i = 0; i < widths.Length; i++)
         {
+            if (IsMark(runes[i]))
+            {
+                var ink = bounds[i];
+                var above = ink.Bottom < -metrics.XHeight * 0.5f;
+                // Centred over the letter; above a capital, up by the difference between a capital and a small letter;
+                // a second accent on the same letter goes above the first.
+                var y = above ? -(baseIsCapital ? lift : 0) - stacked : 0;
+                positions[i] = new SKPoint(baseLeft + baseWidth / 2 - (ink.Left + ink.Right) / 2, y);
+                if (above) stacked += ink.Height * 1.1f;
+                continue;
+            }
             positions[i] = new SKPoint(at, 0);
+            (baseLeft, baseWidth, stacked) = (at, widths[i], 0f);
+            baseIsCapital = System.Text.Rune.IsUpper(runes[i]) || (System.Text.Rune.IsLetter(runes[i]) && bounds[i].Top < -metrics.XHeight * 1.15f && !System.Text.Rune.IsLower(runes[i]));
             at += widths[i] + tracking * font.Size;
         }
         using var blob = SKTextBlob.CreatePositioned(text, font, positions);
@@ -514,6 +806,7 @@ public sealed class OpenerRenderer : IDisposable
 
     public void Dispose()
     {
+        DisposeLightPictures();
         foreach (var held in sprites.Values) held.Sprite.Dispose();
         sprites.Clear();
         clipBitmap.Dispose();

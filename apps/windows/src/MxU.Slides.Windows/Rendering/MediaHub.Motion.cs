@@ -26,6 +26,8 @@ public sealed partial class MediaHub
         public WriteableBitmap? Bitmap;
         public int Version;
         public int Copied;
+        // The animation last copied: one started again under the same id counts its pictures from 1 again, so the screen starts again too.
+        public object? Motion;
         public DateTime LastAsked = DateTime.UtcNow;
     }
 
@@ -94,12 +96,13 @@ public sealed partial class MediaHub
         List<string>? gone = null;
         foreach (var (id, picture) in motionPictures)
         {
-            if (players?[id] is null)
+            if (players?[id] is not { } motion)
             {
                 // Stopped (taken down, cleared): let its picture go once nothing has asked for it for a moment.
                 if (now - picture.LastAsked > TimeSpan.FromSeconds(2)) (gone ??= []).Add(id);
                 continue;
             }
+            if (!ReferenceEquals(picture.Motion, motion)) (picture.Motion, picture.Version) = (motion, 0);
             var fresh = false;
             var copied = players.CopyLatest(id, ref picture.Version, (frame, changed) =>
             {

@@ -173,4 +173,29 @@ public sealed class MotionFieldsTests
         Assert.Equal(3, card.Values.Count(f => f.Label.StartsWith("Glow", StringComparison.Ordinal)));
         Assert.Equal("Background colour", card["color:#0B1024"].Label);
     }
+
+    [Fact]
+    public void ThePhase19StartersHaveDesignedWaysInAndOutAndTheirWords()
+    {
+        var expected = new Dictionary<string, string[]>
+        {
+            ["starter.speaker-strap"] = ["Name", "Role"],
+            ["starter.sermon-point"] = ["Point", "Label", "Number"],
+            ["starter.announcement-card"] = ["When", "Details", "Title", "Kicker"],
+            ["starter.offering"] = ["Giving", "Title"],
+            ["starter.welcome"] = ["Subtitle", "Title", "Kicker"],
+        };
+        foreach (var (id, words) in expected)
+        {
+            var document = StarterMotionTemplates.All.Single(s => s.Id == id).Make();
+            Assert.Equal(words, Fields(document).Values.Where(f => f.Kind == MotionFieldKind.Text).Select(f => f.Label));
+            // In, Hold and Out, so it animates in, holds while it's up, and animates out on Take Down.
+            var segments = MotionTimeline.SegmentsOf(document);
+            Assert.True(segments is { HasMarkers: true, HasOut: true } && segments.InEnd > 30 && segments.End - segments.OutStart >= 40, id);
+            // Something really moves in the In (not just a fade): a keyframed position, scale or rotation.
+            var json = document.Root.ToJsonString();
+            Assert.Contains("\"a\":1", json);
+            Assert.Equal(MotionUse.Overlay, StarterMotionTemplates.All.Single(s => s.Id == id).Use);
+        }
+    }
 }

@@ -241,7 +241,8 @@ public sealed class MotionPlayers : IDisposable
             playing.TryGetValue(id, out old);
             playing[id] = motion;
         }
-        old?.Dispose();
+        // As Stop does: wait for a picture being drawn of the old one, so it isn't freed under the drawing thread.
+        if (old is not null) lock (drawing) old.Dispose();
         wake.Set();
         return motion;
     }

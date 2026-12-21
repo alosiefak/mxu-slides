@@ -82,6 +82,8 @@ public sealed class OpenerPlan
         OpenerKind.Bumper => Seconds / 2,
         OpenerKind.Countdown => Math.Min(3, Recipe.Seconds / 2),
         OpenerKind.Montage => openCard > 0 ? openCard * 0.55 : Shots.Count > 0 ? (Shots[0].Start + Shots[0].End) / 2 : Seconds / 2,
+        OpenerKind.Welcome or OpenerKind.SermonTitle or OpenerKind.Event => Math.Min(Seconds * 0.5, 5),
+        OpenerKind.Offering => 0.5,
         _ => Recipe.CardSeconds * 0.4,
     };
 
@@ -100,6 +102,8 @@ public sealed class OpenerPlan
                 return new OpenerPlan(recipe, recipe.Seconds + (HasWelcome(recipe) ? WelcomeSeconds : 0), [], false, 0, 0);
             case OpenerKind.Announcements:
                 return new OpenerPlan(recipe, Math.Max(1, recipe.Cards.Count) * recipe.CardSeconds, [], false, 0, 0);
+            case OpenerKind.Welcome or OpenerKind.Offering or OpenerKind.SermonTitle or OpenerKind.Event:
+                return new OpenerPlan(recipe, recipe.Seconds, [], false, 0, 0);
         }
 
         var open = string.IsNullOrWhiteSpace(recipe.Title) ? 0 : MontageCardSeconds;
@@ -212,13 +216,153 @@ public sealed class OpenerPlan
         var t = Recipe.Loops ? seconds - Math.Floor(seconds / Seconds) * Seconds : Math.Clamp(seconds, 0, Seconds);
         var phase = t / backgroundTurn;
         phase -= Math.Floor(phase);
-        return Recipe.Kind switch
+        var frame = Recipe.Kind switch
         {
             OpenerKind.Bumper => Bumper(t, phase),
             OpenerKind.Countdown => Countdown(t, phase),
             OpenerKind.Montage => Montage(t, phase),
+            OpenerKind.Welcome => Welcome(t, phase),
+            OpenerKind.Offering => Offering(t, phase),
+            OpenerKind.SermonTitle => SermonTitle(t, phase),
+            OpenerKind.Event => Event(t, phase),
             _ => Announcements(t, phase),
         };
+        return Dress(frame, t, phase);
+    }
+
+    // MARK: Phase 19: the camera, the light, the bars and the way in and out
+
+    /// <summary>
+    /// Adds the look's production to a frame: the camera (a push over a video that plays once,
+    /// a drift that comes round with the background), the particles, the cinema bars, and the
+    /// transition at each end. Everything is worked out from the time and the background's phase,
+    /// so a loop still comes round exactly.
+    /// </summary>
+    private OpenerFrame Dress(OpenerFrame frame, double t, double phase)
+    {
+        var style = Look.Style;
+        var once = !Recipe.Loops;
+        var sermon = Recipe.Kind == OpenerKind.SermonTitle;
+        // A montage's photos fill the screen edge to edge: a drift would show their edges, so it keeps still.
+        var montage = Recipe.Kind == OpenerKind.Montage;
+        var push = once && Recipe.Kind is OpenerKind.Bumper or OpenerKind.Welcome or OpenerKind.SermonTitle or OpenerKind.Event ? style.Push * (sermon ? 1.6 : 1) : 0;
+        var camera = OpenerCamera.At(t, Seconds, phase, push, montage ? 0 : style.Drift * (sermon ? 1.6 : 1) * Math.Min(1, backgroundTurn / BackgroundLoopSeconds));
+
+        var black = frame.Black;
+        double flash = 0;
+        if (once)
+        {
+            switch (Recipe.ResolvedTransition)
+            {
+                case OpenerTransition.Flash:
+                    // A burst of light that peaks a fifth of a second in (the black is gone under it) and again just before the end.
+                    flash = Math.Max(Bump(t, 0.02, 0.2, 0.85), Bump(t, Seconds - 0.9, Seconds - 0.25, Seconds - 0.02));
+                    black = Math.Max(1 - Easing.Clamp01((t - 0.12) / 0.1), Easing.Clamp01((t - (Seconds - 0.25)) / 0.22));
+                    break;
+                case OpenerTransition.Push:
+                    // In from a little too close, settling fast; out past the words as it fades.
+                    var arrive = 1 + 0.22 * (1 - Easing.OutExpo(t / 1.4));
+                    var leave = 1 + 0.18 * Easing.InCubic((t - (Seconds - 0.9)) / 0.9);
+                    camera = camera with { Zoom = camera.Zoom * arrive * leave };
+                    break;
+            }
+        }
+
+        var particles = style.Particles == ParticleKind.None ? null : ParticleField.At(style.Particles, phase, Seed(Look.Id), backgroundTurn);
+        var letterbox = !style.Letterbox ? 0 : once ? Easing.Smooth((t - 0.1) / 1.1) : 1;
+        return frame with
+        {
+            Camera = camera.IsStill ? null : camera,
+            Particles = particles,
+            Letterbox = letterbox,
+            Black = black,
+            Flash = flash,
+        };
+    }
+
+    /// <summary>Rises smoothly from 0 at <paramref name="from"/> to 1 at <paramref name="peak"/>, then falls back to 0 at <paramref name="to"/>.</summary>
+    private static double Bump(double t, double from, double peak, double to) =>
+        t <= from || t >= to ? 0 : t <= peak ? Easing.Smooth((t - from) / (peak - from)) : 1 - Easing.Smooth((t - peak) / (to - peak));
+
+    /// <summary>A seed from a look's id that is the same on every PC and every run (string.GetHashCode isn't).</summary>
+    private static int Seed(string id)
+    {
+        var hash = 17;
+        foreach (var c in id) hash = unchecked(hash * 31 + c);
+        return hash & 0x7FFFFFFF;
+    }
+
+    /// <summary>
+    /// The light on a title <paramref name="sinceIn"/> seconds after it has fully arrived: the
+    /// sweep crosses it over 1.3 s from a moment in, and the glow comes up over a second.
+    /// <paramref name="leaving"/> (0–1) takes the glow away with the words. In a loop
+    /// (<paramref name="ramp"/> false) the glow is simply on, so nothing jumps at the seam.
+    /// </summary>
+    private (double Sweep, double Glow) Light(double sinceIn, double leaving = 0, bool ramp = true)
+    {
+        var style = Look.Style;
+        var sweep = -1.0;
+        if (style.Sweep && sinceIn > 0.3 && sinceIn < 1.6) sweep = -0.3 + 1.6 * Easing.Smooth((sinceIn - 0.3) / 1.3);
+        var glow = style.Bloom * (ramp ? Easing.Smooth(sinceIn + 1) : 1) * (1 - Easing.Clamp01(leaving));
+        return (sweep, glow);
+    }
+
+    private OpenerFrame Welcome(double t, double phase)
+    {
+        var lines = new List<(OpenerRole, string)>(3);
+        if (!string.IsNullOrWhiteSpace(Recipe.Church)) lines.Add((OpenerRole.Kicker, Recipe.Church.Trim()));
+        lines.Add((OpenerRole.Hero, string.IsNullOrWhiteSpace(Recipe.Title) ? "Welcome" : Recipe.Title.Trim()));
+        if (!string.IsNullOrWhiteSpace(Recipe.Subtitle)) lines.Add((OpenerRole.Subtitle, Recipe.Subtitle.Trim()));
+        var exit = (t - (Seconds - 1.6)) / 1.1;
+        var (sweep, glow) = Light(t - 2.4, exit);
+        return new OpenerFrame(phase, true, [], [Card(lines, Recipe.Picture, (t - 0.5) / 1.8, exit, sweep: sweep, glow: glow)], EndsFade(t));
+    }
+
+    private OpenerFrame SermonTitle(double t, double phase)
+    {
+        var lines = new List<(OpenerRole, string)>(4);
+        if (!string.IsNullOrWhiteSpace(Recipe.Subtitle)) lines.Add((OpenerRole.Kicker, Recipe.Subtitle.Trim()));
+        if (!string.IsNullOrWhiteSpace(Recipe.Title)) lines.Add((OpenerRole.Title, Recipe.Title.Trim()));
+        if (!string.IsNullOrWhiteSpace(Recipe.Speaker)) lines.Add((OpenerRole.Subtitle, Recipe.Speaker.Trim()));
+        if (!string.IsNullOrWhiteSpace(Recipe.Reference)) lines.Add((OpenerRole.Kicker, Recipe.Reference.Trim()));
+        var exit = (t - (Seconds - 1.6)) / 1.1;
+        var (sweep, glow) = Light(t - 2.6, exit);
+        var card = Card(lines, null, (t - 0.6) / 2.0, exit, sweep: sweep, glow: glow);
+        // The series artwork, if any, fills the screen behind the words, pushing in slowly and darkened so they read.
+        if (Recipe.Picture is { } art)
+            return new OpenerFrame(phase, false, [new OpenerShot(art, 1, 1.04 + 0.06 * t / Seconds, 0, 0, t)], [card], EndsFade(t), Scrim: 0.55);
+        return new OpenerFrame(phase, true, [], [card], EndsFade(t));
+    }
+
+    private OpenerFrame Event(double t, double phase)
+    {
+        var lines = new List<(OpenerRole, string)>(3);
+        if (!string.IsNullOrWhiteSpace(Recipe.Title)) lines.Add((OpenerRole.Title, Recipe.Title.Trim()));
+        var when = string.Join("  ·  ", new[] { Recipe.EventTime, Recipe.Place }.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()));
+        if (when.Length > 0) lines.Add((OpenerRole.Subtitle, when));
+        if (!string.IsNullOrWhiteSpace(Recipe.Details)) lines.Add((OpenerRole.Body, Recipe.Details.Trim()));
+        var exit = (t - (Seconds - 1.6)) / 1.1;
+        var (sweep, glow) = Light(t - 2.4, exit);
+        var chip = Recipe.EventDate is { } date ? DateChip.For(date) : null;
+        var card = Card(lines, Recipe.Picture, (t - 0.5) / 1.8, exit, beside: true, layout: Recipe.Picture is null ? OpenerLayout.Stack : OpenerLayout.Split,
+            chip: chip, sweep: sweep, glow: glow);
+        return new OpenerFrame(phase, true, [], [card], EndsFade(t));
+    }
+
+    /// <summary>
+    /// The giving card, held for as long as the offering takes: it loops, so its words are fully
+    /// in from the first frame to the last (a loop never starts or ends), and only the light and
+    /// the background move. The light's sweep comes once a turn, at the same moment each time.
+    /// </summary>
+    private OpenerFrame Offering(double t, double phase)
+    {
+        var lines = new List<(OpenerRole, string)>(3);
+        lines.Add((OpenerRole.Title, string.IsNullOrWhiteSpace(Recipe.Title) ? "Offering" : Recipe.Title.Trim()));
+        if (!string.IsNullOrWhiteSpace(Recipe.Subtitle)) lines.Add((OpenerRole.Subtitle, Recipe.Subtitle.Trim()));
+        if (!string.IsNullOrWhiteSpace(Recipe.Details)) lines.Add((OpenerRole.Body, Recipe.Details.Trim()));
+        var (sweep, glow) = Light(t - 0.7, ramp: false);
+        var card = Card(lines, Recipe.Picture, 1, 0, beside: true, layout: Recipe.Picture is null ? OpenerLayout.Stack : OpenerLayout.Giving, sweep: sweep, glow: glow);
+        return new OpenerFrame(phase, true, [], [card], 0);
     }
 
     /// <summary>How loud the montage's music is at <paramref name="seconds"/> (0–1): it fades out over the last second and a half.</summary>
@@ -228,7 +372,9 @@ public sealed class OpenerPlan
 
     private OpenerFrame Bumper(double t, double phase)
     {
-        var card = Card(TitleLines(Recipe.Title, Recipe.Subtitle), Recipe.Picture, (t - 0.5) / 1.2, (t - (Seconds - 1.7)) / 1.0);
+        var exit = (t - (Seconds - 1.7)) / 1.0;
+        var (sweep, glow) = Light(t - 1.9, exit);
+        var card = Card(TitleLines(Recipe.Title, Recipe.Subtitle), Recipe.Picture, (t - 0.5) / 1.2, exit, sweep: sweep, glow: glow);
         return new OpenerFrame(phase, true, [], [card], EndsFade(t));
     }
 
@@ -258,7 +404,7 @@ public sealed class OpenerPlan
         double slot = Recipe.CardSeconds;
         var index = Math.Min(cards.Count - 1, (int)(t / slot));
         var into = t - index * slot;
-        if (cards.Count == 1) return new OpenerFrame(phase, true, [], [Announcement(cards[0], 1, 0)], 0);
+        if (cards.Count == 1) return new OpenerFrame(phase, true, [], [Announcement(cards[0], 1, 0, into)], 0);
 
         // The change to the next card happens at the END of each card's time: the words leave, then
         // the next card's arrive. So when the video ends, the first card has just fully arrived,
@@ -267,17 +413,24 @@ public sealed class OpenerPlan
         var leaving = (into - (slot - change)) / (change / 2);
         var arriving = (into - (slot - change / 2)) / (change / 2);
         var shown = new List<OpenerCard>(2);
-        if (leaving < 1) shown.Add(Announcement(cards[index], 1, leaving));
-        if (arriving > 0) shown.Add(Announcement(cards[(index + 1) % cards.Count], arriving, 0));
+        if (leaving < 1) shown.Add(Announcement(cards[index], 1, leaving, into));
+        if (arriving > 0) shown.Add(Announcement(cards[(index + 1) % cards.Count], arriving, 0, -1));
         return new OpenerFrame(phase, true, [], shown, 0);
     }
 
-    private OpenerCard Announcement(AnnouncementCard card, double enter, double exit)
+    /// <summary>
+    /// One announcement card. Its layout is chosen for it (Phase 19): a photo gets a split, edge
+    /// to edge on one half (a logo stays a panel: the painter checks); words with a date in them
+    /// get a date chip. <paramref name="into"/> is how long it has been fully in, for its light.
+    /// </summary>
+    private OpenerCard Announcement(AnnouncementCard card, double enter, double exit, double into)
     {
         var lines = new List<(OpenerRole, string)>(2);
         if (!string.IsNullOrWhiteSpace(card.Title)) lines.Add((OpenerRole.Title, card.Title.Trim()));
         if (!string.IsNullOrWhiteSpace(card.Body)) lines.Add((OpenerRole.Body, card.Body.Trim()));
-        return Card(lines, card.Picture, enter, exit, beside: true);
+        var (sweep, glow) = into < 0 ? (-1.0, Look.Style.Bloom * Easing.Clamp01(enter)) : Light(into - 0.4, exit, ramp: false);
+        return Card(lines, card.Picture, enter, exit, beside: true, layout: card.Picture is null ? OpenerLayout.Stack : OpenerLayout.Split,
+            chip: card.NoDateChip ? null : DateChip.Find($"{card.Title} {card.Body}"), sweep: sweep, glow: glow);
     }
 
     private OpenerFrame Montage(double t, double phase)
@@ -339,15 +492,22 @@ public sealed class OpenerPlan
     /// <paramref name="exit"/> through leaving (each 0–1; outside that range is "not yet" or
     /// "done"). Lines follow one another a quarter of the move apart, in the look's own way.
     /// </summary>
-    private OpenerCard Card(IReadOnlyList<(OpenerRole Role, string Text)> lines, string? picture, double enter, double exit, bool beside = false)
+    /// <para>
+    /// Phase 19: each line also carries its look's piece-by-piece motion (<see cref="TextMotion"/>),
+    /// given the same progress, so the painter can move its words and letters.
+    /// </para>
+    private OpenerCard Card(IReadOnlyList<(OpenerRole Role, string Text)> lines, string? picture, double enter, double exit, bool beside = false,
+        OpenerLayout layout = OpenerLayout.Stack, DateChip? chip = null, double sweep = -1, double glow = 0)
     {
         const double stagger = 0.25;
         var span = 1 + stagger * Math.Max(0, lines.Count - 1);
         var result = new List<OpenerLine>(lines.Count);
         for (var i = 0; i < lines.Count; i++)
         {
-            var p = EaseOut(Clamp01(Clamp01(enter) * span - stagger * i));
-            var q = EaseIn(Clamp01(Clamp01(exit) * span - stagger * i));
+            var rawIn = Clamp01(Clamp01(enter) * span - stagger * i);
+            var rawOut = Clamp01(Clamp01(exit) * span - stagger * i);
+            var p = EaseOut(rawIn);
+            var q = EaseIn(rawOut);
             double rise = 0, slide = 0, scale = 1;
             switch (Look.Entrance)
             {
@@ -361,10 +521,25 @@ public sealed class OpenerPlan
                     slide = -(1 - p) * 0.06 + q * 0.04;
                     break;
             }
-            result.Add(new OpenerLine(lines[i].Role, lines[i].Text, p * (1 - q), rise, slide, scale));
+            result.Add(new OpenerLine(lines[i].Role, lines[i].Text, p * (1 - q), rise, slide, scale, MotionFor(lines[i].Role, rawIn, rawOut)));
         }
         var whole = EaseOut(Clamp01(enter)) * (1 - EaseIn(Clamp01(exit)));
-        return new OpenerCard(result, picture, picture is null ? 0 : whole, whole, picture is not null && (beside || Look.Left));
+        return new OpenerCard(result, picture, picture is null ? 0 : whole, whole, picture is not null && (beside || Look.Left),
+            picture is null && layout != OpenerLayout.Stack ? OpenerLayout.Stack : layout, chip, sweep, glow);
+    }
+
+    /// <summary>The look's piece-by-piece motion for a line of <paramref name="role"/>; null where the look has none.</summary>
+    private TextMotion? MotionFor(OpenerRole role, double enter, double exit)
+    {
+        var style = Look.Style;
+        var (animator, unit) = role switch
+        {
+            OpenerRole.Title or OpenerRole.Hero => (style.Title, style.TitleUnit),
+            // The clock changes every second, so it arrives as one piece.
+            OpenerRole.Digits => (style.Title, TextUnit.Line),
+            _ => (style.Text, style.TextUnit),
+        };
+        return animator == TextAnimator.None ? null : new TextMotion(animator, unit, enter, exit);
     }
 
     private static double Clamp01(double x) => double.IsNaN(x) ? 0 : Math.Clamp(x, 0, 1);

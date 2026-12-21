@@ -141,4 +141,36 @@ public sealed class LottieRendererTests
         Assert.Equal(MotionUse.Overlay, LottieStills.SuggestUse(StarterMotionTemplates.NameStrap(), ShippedFonts));
         Assert.InRange(LottieStills.Coverage(StarterMotionTemplates.NameStrap(), 48, ShippedFonts), 0.02, 0.2);
     }
+
+    /// <summary>
+    /// Not a check: with MXU_OPENER_PICTURES set to a folder, writes each starter template at
+    /// moments through its In, its Hold and its Out, over a dark grey, as PNGs to look at.
+    /// </summary>
+    [Fact]
+    public void StarterPicturesToLookAt()
+    {
+        if (Environment.GetEnvironmentVariable("MXU_OPENER_PICTURES") is not { Length: > 0 } folder) return;
+        Directory.CreateDirectory(folder);
+        foreach (var starter in StarterMotionTemplates.All)
+        {
+            var document = starter.Make();
+            using var renderer = new LottieRenderer(document, ShippedFonts);
+            using var target = new LottieFrame(1920, 1080);
+            var segments = MotionTimeline.SegmentsOf(document);
+            foreach (var (name, frame) in new[] { ("in1", segments.InEnd * 0.3), ("in2", segments.InEnd * 0.6), ("hold", segments.InEnd + 20), ("out", segments.OutStart + (segments.End - segments.OutStart) * 0.4) })
+            {
+                renderer.Render(frame, target);
+                using var surface = SkiaSharp.SKSurface.Create(new SkiaSharp.SKImageInfo(1920, 1080));
+                surface.Canvas.Clear(new SkiaSharp.SKColor(0x30, 0x34, 0x3C));
+                using var bitmap = new SkiaSharp.SKBitmap();
+                var pin = System.Runtime.InteropServices.GCHandle.Alloc(target.Pixels, System.Runtime.InteropServices.GCHandleType.Pinned);
+                bitmap.InstallPixels(new SkiaSharp.SKImageInfo(1920, 1080, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Premul), pin.AddrOfPinnedObject(), target.Stride);
+                surface.Canvas.DrawBitmap(bitmap, 0, 0);
+                pin.Free();
+                using var image = surface.Snapshot();
+                using var data = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 90);
+                File.WriteAllBytes(Path.Combine(folder, $"mt-{starter.Id[8..]}-{name}.png"), data.ToArray());
+            }
+        }
+    }
 }

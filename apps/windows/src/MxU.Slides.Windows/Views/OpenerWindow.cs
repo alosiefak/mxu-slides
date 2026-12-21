@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -14,9 +15,10 @@ namespace MxU.Slides.Windows.Views;
 
 /// <summary>
 /// "Make an opener…" in the Media bin (Phase 13): a volunteer makes a short video for the service
-/// in a few clicks. Along the top, the four kinds: a sermon-series <b>bumper</b>, a
-/// <b>countdown</b>, a <b>montage</b> of photos and clips cut to music, and an <b>announcement
-/// loop</b>. On the left, the looks (a still of this opener in each) and the motion background
+/// in a few clicks. Along the top, the kinds: a sermon-series <b>bumper</b>, a
+/// <b>countdown</b>, a <b>montage</b> of photos and clips cut to music, an <b>announcement
+/// loop</b>, and (Phase 19) a <b>welcome</b>, a <b>sermon title</b>, an <b>event</b> card and an
+/// <b>offering</b> loop. Under the background, how it starts and ends. On the left, the looks (a still of this opener in each) and the motion background
 /// behind it; in the middle, a live preview that plays what will be made; on the right, a short
 /// form. <b>Make</b> draws every frame and files the video into the Media bin
 /// (MainViewModel.Openers.cs does the work, off the UI thread).
@@ -39,6 +41,10 @@ internal sealed class OpenerWindow : Window
         (OpenerKind.Countdown, "Countdown", "A clock running down to the start of the service"),
         (OpenerKind.Montage, "Montage", "Your photos and clips, cut to the beat of a music track"),
         (OpenerKind.Announcements, "Announcement loop", "Announcement cards that go round and round before the service"),
+        (OpenerKind.Welcome, "Welcome", "The church's name, a big Welcome and the service's title"),
+        (OpenerKind.SermonTitle, "Sermon title", "The sermon's title, its series, the speaker and the scripture, with a camera move"),
+        (OpenerKind.Event, "Event", "One event: a date chip, the time and place, and a picture"),
+        (OpenerKind.Offering, "Offering", "A giving card to hold while the offering is taken: how to give and a QR code. Loops"),
     ];
 
     private readonly MainViewModel model;
@@ -49,6 +55,8 @@ internal sealed class OpenerWindow : Window
     private readonly Dictionary<string, Border> lookTiles = [];
     private readonly ComboBox background = new() { MinWidth = 150 };
     private readonly ComboBox palette = new() { MinWidth = 150 };
+    private readonly ComboBox transition = new() { MinWidth = 150 };
+    private string? shownLook;
     private readonly StackPanel form = new();
     private readonly TextBlock summary = EditorKit.Muted("", 12, 0);
     private readonly Slider position = new() { Minimum = 0, Maximum = 1, VerticalAlignment = VerticalAlignment.Center };
@@ -223,10 +231,18 @@ internal sealed class OpenerWindow : Window
         pickers.Children.Add(new TextBlock { Text = "in", Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, Foreground = EditorKit.Res<Brush>("MutedText") });
         pickers.Children.Add(palette);
         panel.Children.Add(pickers);
+        panel.Children.Add(EditorKit.Section("START AND END"));
+        transition.Items.Add(new ComboBoxItem { Content = "The look's own", Tag = null });
+        foreach (var (value, name) in new[] { (OpenerTransition.Fade, "Fade from black"), (OpenerTransition.Flash, "A flash of light"), (OpenerTransition.Push, "A smooth push") })
+            transition.Items.Add(new ComboBoxItem { Content = name, Tag = value });
+        transition.SelectionChanged += (_, _) => Change(r => r with { Transition = (transition.SelectedItem as ComboBoxItem)?.Tag as OpenerTransition? });
+        transition.ToolTip = "How the video begins and ends. A loop has neither: it goes round without a seam.";
+        panel.Children.Add(transition);
         panel.Children.Add(EditorKit.Muted("Any of the motion backgrounds, in any palette. The preview is small, silent and runs live; "
             + "Make draws every frame at 1920 × 1080.", 11, 0));
         ((TextBlock)panel.Children[^1]).Margin = new Thickness(0, 8, 0, 0);
-        return panel;
+        // It scrolls on a small screen (a 1080p laptop at 150 %), so Start and end is never cut off.
+        return new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     }
 
     // MARK: The form, one per kind
@@ -275,6 +291,57 @@ internal sealed class OpenerWindow : Window
                     form.Children.Add(TextRow("Last", recipe.EndTitle, "A closing line (or leave blank)", (r, text) => r with { EndTitle = text }));
                     break;
 
+                case OpenerKind.Welcome:
+                    form.Children.Add(EditorKit.Section("WORDS", top: 0));
+                    form.Children.Add(TextRow("Church", recipe.Church, "The church's name (or leave blank)", (r, text) => r with { Church = text }));
+                    form.Children.Add(TextRow("Big word", recipe.Title, "Welcome", (r, text) => r with { Title = text }));
+                    form.Children.Add(TextRow("Service", recipe.Subtitle, "The service's title: Sunday Service, Carol Service…", (r, text) => r with { Subtitle = text }));
+                    form.Children.Add(EditorKit.Section("LOGO"));
+                    form.Children.Add(FileRow(recipe.Picture, "No logo", PictureFilter, (r, path) => r with { Picture = path }));
+                    form.Children.Add(EditorKit.Section("LENGTH"));
+                    form.Children.Add(LengthRow(recipe));
+                    break;
+
+                case OpenerKind.SermonTitle:
+                    form.Children.Add(EditorKit.Section("WORDS", top: 0));
+                    form.Children.Add(TextRow("Title", recipe.Title, "The sermon's title", (r, text) => r with { Title = text }));
+                    form.Children.Add(TextRow("Series", recipe.Subtitle, "The series and part (or leave blank)", (r, text) => r with { Subtitle = text }));
+                    form.Children.Add(TextRow("Speaker", recipe.Speaker, "Who is preaching", (r, text) => r with { Speaker = text }));
+                    form.Children.Add(TextRow("Scripture", recipe.Reference, "John 3:16", (r, text) => r with { Reference = text }));
+                    form.Children.Add(EditorKit.Section("SERIES ARTWORK"));
+                    form.Children.Add(FileRow(recipe.Picture, "None: the motion background", PictureFilter, (r, path) => r with { Picture = path }));
+                    form.Children.Add(EditorKit.Muted("Fills the screen behind the words, darkened so they read, with a slow push in.", 11));
+                    form.Children.Add(EditorKit.Section("LENGTH"));
+                    form.Children.Add(LengthRow(recipe));
+                    break;
+
+                case OpenerKind.Event:
+                    form.Children.Add(EditorKit.Section("WORDS", top: 0));
+                    form.Children.Add(TextRow("Title", recipe.Title, "The event", (r, text) => r with { Title = text }));
+                    form.Children.Add(DateRow(recipe.EventDate));
+                    form.Children.Add(TextRow("Time", recipe.EventTime, "6:30 pm", (r, text) => r with { EventTime = text }));
+                    form.Children.Add(TextRow("Place", recipe.Place, "Where", (r, text) => r with { Place = text }));
+                    form.Children.Add(TextRow("Details", recipe.Details, "A line or two about it", (r, text) => r with { Details = text }, lines: 3));
+                    form.Children.Add(EditorKit.Section("PICTURE"));
+                    form.Children.Add(FileRow(recipe.Picture, "No picture", PictureFilter, (r, path) => r with { Picture = path }));
+                    form.Children.Add(EditorKit.Muted("A photo fills one half of the screen, edge to edge; a logo sits beside the words.", 11));
+                    form.Children.Add(EditorKit.Section("LENGTH"));
+                    form.Children.Add(LengthRow(recipe));
+                    break;
+
+                case OpenerKind.Offering:
+                    form.Children.Add(EditorKit.Section("WORDS", top: 0));
+                    form.Children.Add(TextRow("Title", recipe.Title, "Tithes & Offering", (r, text) => r with { Title = text }));
+                    form.Children.Add(TextRow("Verse", recipe.Subtitle, "A verse or a line (or leave blank)", (r, text) => r with { Subtitle = text }));
+                    form.Children.Add(TextRow("How to give", recipe.Details, "One way a line: the bank details, text-to-give, the desk", (r, text) => r with { Details = text }, lines: 4));
+                    form.Children.Add(EditorKit.Section("QR CODE OR LOGO"));
+                    form.Children.Add(FileRow(recipe.Picture, "None", PictureFilter, (r, path) => r with { Picture = path }));
+                    form.Children.Add(EditorKit.Muted("Shown whole on a white tile, big enough for a phone to read from the back.", 11));
+                    form.Children.Add(EditorKit.Section("ONE TURN OF THE LOOP"));
+                    form.Children.Add(SliderRow("Seconds", OpenerRecipe.MinOfferingSeconds, OpenerRecipe.MaxOfferingSeconds, 1, recipe.Seconds, v => $"{v:0} s", (r, v) => r with { Seconds = v }));
+                    form.Children.Add(EditorKit.Muted("It goes round without a seam for as long as the offering takes.", 11));
+                    break;
+
                 default:
                     form.Children.Add(EditorKit.Section("CARDS", top: 0));
                     selectedCard = Math.Clamp(selectedCard, 0, Math.Max(0, recipe.Cards.Count - 1));
@@ -295,6 +362,14 @@ internal sealed class OpenerWindow : Window
                         form.Children.Add(TextRow("Title", card.Title, "The headline", (r, text) => WithCard(r, index, c => c with { Title = text })));
                         form.Children.Add(TextRow("Details", card.Body, "When, where, who to ask", (r, text) => WithCard(r, index, c => c with { Body = text }), lines: 4));
                         form.Children.Add(FileRow(card.Picture, "No picture", PictureFilter, (r, path) => WithCard(r, index, c => c with { Picture = path })));
+                        // A date in the words ("Saturday 9 January", "Friday at 7 pm") puts a calendar chip on the card; this turns it off.
+                        var chip = new CheckBox
+                        {
+                            Content = "A date chip when the words have a date", IsChecked = !card.NoDateChip, Margin = new Thickness(0, 6, 0, 0),
+                            ToolTip = "Shows a calendar block (\"SAT 9 JAN\") for a date written in the title or details.",
+                        };
+                        chip.Click += (_, _) => Change(r => WithCard(r, index, c => c with { NoDateChip = chip.IsChecked != true }));
+                        form.Children.Add(chip);
                     }
                     form.Children.Add(EditorKit.Section("TIMING"));
                     form.Children.Add(SliderRow("Each card", 3, 30, 1, recipe.CardSeconds, v => $"{v:0} s", (r, v) => r with { CardSeconds = (int)v }));
@@ -311,6 +386,32 @@ internal sealed class OpenerWindow : Window
     }
 
     private int selectedShot;
+
+    private DockPanel LengthRow(OpenerRecipe recipe) =>
+        SliderRow("Seconds", OpenerRecipe.MinCardSeconds, OpenerRecipe.MaxCardSeconds, 1, recipe.Seconds, v => $"{v:0} s", (r, v) => r with { Seconds = v });
+
+    /// <summary>An event's date, for its chip; cleared, there's no chip.</summary>
+    /// <summary>
+    /// The event's day, typed ("24 Dec", "24/12/2026", "Thursday 24 December"): a plain text box like the others,
+    /// so it matches the dark window. Words that aren't a date (or none) mean no date chip; the line below says which day it read.
+    /// </summary>
+    private StackPanel DateRow(DateOnly? date)
+    {
+        var box = new TextBox { Text = date?.ToString("d MMMM yyyy", CultureInfo.CurrentCulture) ?? "", Tag = "24 December", ToolTip = "The day, shown on a date chip. Leave it blank for no chip.", VerticalContentAlignment = VerticalAlignment.Center };
+        var read = EditorKit.Muted(Reading(date), 11);
+        box.TextChanged += (_, _) =>
+        {
+            var day = DateChip.ParseDay(box.Text, DateOnly.FromDateTime(DateTime.Today), CultureInfo.CurrentCulture);
+            read.Text = box.Text.Trim().Length > 0 && day is null ? "Not a date I can read: no date chip." : Reading(day);
+            Change(r => r with { EventDate = day });
+        };
+        var panel = new StackPanel();
+        panel.Children.Add(EditorKit.Row("Date", box, 76));
+        panel.Children.Add(read);
+        return panel;
+
+        static string Reading(DateOnly? day) => day is { } d ? $"Shown as {DateChip.For(d).Top} {DateChip.For(d).Big} {DateChip.For(d).Bottom}." : "No date chip.";
+    }
 
     private static OpenerRecipe WithCard(OpenerRecipe recipe, int index, Func<AnnouncementCard, AnnouncementCard> change)
     {
@@ -545,8 +646,16 @@ internal sealed class OpenerWindow : Window
         {
             foreach (var (k, button) in kindButtons) button.IsChecked = k == kind;
             foreach (var (id, tile) in lookTiles) tile.BorderBrush = id == plan.Look.Id ? EditorKit.Res<Brush>("Accent") : Brushes.Transparent;
+            // A kind whose look is further down the list (Cinematic, Vibrant) scrolls it into sight.
+            if (shownLook != plan.Look.Id && lookTiles.TryGetValue(plan.Look.Id, out var picked))
+            {
+                shownLook = plan.Look.Id;
+                picked.BringIntoView();
+            }
             background.SelectedItem = background.Items.OfType<ComboBoxItem>().FirstOrDefault(i => i.Tag as string == recipe.Background);
             palette.SelectedItem = palette.Items.OfType<ComboBoxItem>().FirstOrDefault(i => i.Tag as string == recipe.Palette);
+            transition.SelectedItem = transition.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (i.Tag as OpenerTransition?) == recipe.Transition);
+            transition.IsEnabled = !recipe.Loops;
             position.Maximum = plan.Seconds;
         }
         finally
