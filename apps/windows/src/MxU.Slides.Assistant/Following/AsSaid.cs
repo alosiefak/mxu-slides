@@ -64,7 +64,7 @@ public static partial class AsSaid
 
         // 5. Tidy: no exclamation, sentence case, a full stop.
         sentence = sentence.Replace("!", "", StringComparison.Ordinal).Trim(' ', ',', ';', ':', '-', '—', '.');
-        sentence = Space().Replace(sentence.Replace(" ,", ",", StringComparison.Ordinal).Replace(" ;", ";", StringComparison.Ordinal), " ");
+        sentence = Space().Replace(BeforeStop().Replace(sentence, "$1"), " ").Trim(' ', ',', ';', ':', '-', '—', '.');
         sentence = SentenceCase(sentence);
         if (sentence.Length > 0 && !sentence.EndsWith('?')) sentence += ".";
         return new QuoteLine(sentence, EmphasisOf(sentence), kicker, reference);
@@ -171,6 +171,10 @@ public static partial class AsSaid
     [GeneratedRegex(@"\s+")]
     private static partial Regex Space();
 
+    // " ," → ",": a space left before punctuation where a filler came out.
+    [GeneratedRegex(@"\s+([,;:.?])")]
+    private static partial Regex BeforeStop();
+
     [GeneratedRegex(@"(?<=[,;])\s+|(?<=[.!?])\s+(?=\D)")]
     private static partial Regex ClauseSplit();
 
@@ -183,7 +187,7 @@ public static partial class AsSaid
     [GeneratedRegex(@"\b(?:not|never)\b.*\b(?:but|rather)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Contrast();
 
-    [GeneratedRegex(@",?\s*\b(?:you\s+know(?:\s+what)?|you\s+see|i\s+tell\s+you|i'?m\s+telling\s+you|let\s+me\s+tell\s+you(?:\s+(?:something|this))?|i\s+want\s+you\s+to\s+(?:know|understand|see|hear|get\s+this|realise|realize)(?:\s+(?:this|that))?|i\s+want\s+you\s+to|can\s+i\s+get\s+an\s+amen|say\s+amen|amen|hallelujah|come\s+on|uh|um|okay)\b[,!.]?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@",?\s*\b(?:you\s+know(?:\s+what)?|you\s+see|i\s+tell\s+you|i'?m\s+telling\s+you|let\s+me\s+tell\s+you(?:\s+(?:something|this))?|i\s+want\s+you\s+to\s+(?:know|understand|see|hear|get\s+this|realise|realize)(?:\s+(?:this|that))?|i\s+want\s+you\s+to|can\s+i\s+get\s+an\s+amen|say\s+amen|amen|hallelujah|come\s+on|uh|um|okay)\b[,!.?]?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Filler();
 
     // "church", "listen", "somebody", "my friend", "beloved", "people of God" at the start or end of a clause.

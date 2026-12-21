@@ -167,7 +167,7 @@ public sealed class MakeSlidesWindow : Window
         var quote = new CheckBox
         {
             Content = "Points and quotes as Quote cards", IsChecked = model.Settings.MakeSlidesQuoteLook, Margin = new Thickness(0, 0, 16, 6),
-            ToolTip = "Each point gets its own card: a large serif line with one word in gold, a small label above and a soft light behind. Off: the theme's own designs.",
+            ToolTip = "This computer's choice, not shared. Each point gets its own card: a large serif line with one word in gold, a small label above and a soft light behind. Off: the theme's own designs.",
         };
         quote.Click += (_, _) =>
         {

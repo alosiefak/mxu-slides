@@ -370,7 +370,7 @@ public sealed partial class MainViewModel
                 continue;
             }
             var lines = slide.Objects.Where(o => o.ObjectKind == SlideObjectKind.Text).SelectMany(o => o.Text.Split('\n'))
-                .Select(l => l.Trim().TrimStart('•', '-', '*', '–').Trim()).Where(l => l.Length > 0).ToList();
+                .Select(l => System.Text.RegularExpressions.Regex.Replace(l, @"^\s*(?:[•\-*–]|\d+[.)])\s*", "").Trim()).Where(l => l.Length > 0).ToList();
             if (kind == SlideKind.Quote) lines = [string.Join(' ', lines)];
             var first = true;
             foreach (var text in lines.Where(l => l.Length > 0))

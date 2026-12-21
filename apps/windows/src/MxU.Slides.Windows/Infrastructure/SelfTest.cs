@@ -293,6 +293,7 @@ public sealed partial class SelfTest(MainWindow window, MainViewModel model, str
             await Section("AdvancedMotion", AdvancedMotionCheck);
             await Section("ServiceBuilder", ServiceBuilderCheck);
             await Section("Whisper", WhisperCheck);
+            await Section("FollowSermon", FollowSermonCheck);
         }
         catch (Exception ex)
         {

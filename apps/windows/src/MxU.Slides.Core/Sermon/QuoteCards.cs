@@ -164,7 +164,7 @@ public static class QuoteCards
     /// </summary>
     public static double StatementSize(IReadOnlyList<string> lines, string font, QuoteLayout layout)
     {
-        var (width, height, smallest, largest) = layout == QuoteLayout.Full ? (1600.0, 460.0, 72.0, 124.0) : (1640.0, 196.0, 54.0, 84.0);
+        var (width, height, smallest, largest) = layout == QuoteLayout.Full ? (1600.0, 460.0, 72.0, 124.0) : (1640.0, 180.0, 54.0, 80.0);
         var longest = Math.Max(1, lines.Count == 0 ? 1 : lines.Max(l => new StringInfo(l).LengthInTextElements));
         var byWidth = width / (LetterWidth(font) * longest);
         var byHeight = height / (Math.Max(1, lines.Count) * LineHeight);
@@ -216,7 +216,8 @@ public static class QuoteCards
         }
         else
         {
-            (kickerY, ruleY, statementY, statementH, footerY) = (742, 800, 812, 204, 1012);
+            // Inside the title-safe area: nothing lower than 5% from the bottom edge (y 1026).
+            (kickerY, ruleY, statementY, statementH, footerY) = (722, 780, 792, 186, 980);
             Add(Shape(newId(), PlateName, 0, 680, 1920, 400, Gradient(90, (Plate + "00", 0), (Plate + "B8", 0.38), (Plate + "EB", 1)),
                 steps: [Step(newId(), AnimationKind.In, StepAnimation.Fade, AnimationTrigger.AfterPrevious, 0, 0.6, AnimationRamp.Out)]));
         }
@@ -238,8 +239,11 @@ public static class QuoteCards
         var ranges = AnimationRanges.WholeText(statementText);
         for (var i = 0; i < ranges.Count; i++)
         {
+            // The gold word is left out of its phrase's rise (two steps on the same letters don't
+            // add up: the later one alone would decide), so it can arrive on its own, last.
+            var phrase = emphasis is { } gold && gold.Line == ranges[i].Line ? Without(ranges[i], gold) : [ranges[i]];
             steps.Add(Step(newId(), AnimationKind.In, StepAnimation.Move, AnimationTrigger.WithPrevious, i == 0 ? 0.2 : 0.22, 0.75, AnimationRamp.Out, fade: true, dy: 18,
-                ranges: [ranges[i]]));
+                ranges: phrase));
         }
         if (emphasis is { } focus)
         {
@@ -251,7 +255,7 @@ public static class QuoteCards
         Add(statement);
 
         if (footer is not null)
-            Add(Label(newId(), FooterName, footer, 160, footerY, 1600, 48, full ? 32 : 26, FooterFont, Soft, tracking: 2,
+            Add(Label(newId(), FooterName, footer, 160, footerY, 1600, full ? 48 : 44, full ? 32 : 26, FooterFont, Soft, tracking: 2,
                 steps: [Step(newId(), AnimationKind.In, StepAnimation.Fade, AnimationTrigger.WithPrevious, 0.2, 0.6, AnimationRamp.Out)]));
 
         return new Slide
@@ -260,6 +264,17 @@ public static class QuoteCards
             AnimationOrder = card.Still || order.Count == 0 ? null : order,
             Transition = new Transition { TransitionKind = TransitionKind.Dissolve, DurationSeconds = 0.8 },
         };
+    }
+
+    // A line's range with a word's range taken out: the part before it and the part after it.
+    private static List<AnimationRange> Without(AnimationRange line, AnimationRange word)
+    {
+        var parts = new List<AnimationRange>();
+        if (word.Column > line.Column) parts.Add(new AnimationRange { Line = line.Line, Column = line.Column, Length = word.Column - line.Column });
+        var end = line.Column + line.Length;
+        var after = word.Column + word.Length;
+        if (after < end) parts.Add(new AnimationRange { Line = line.Line, Column = after, Length = end - after });
+        return parts.Count == 0 ? [line] : parts;
     }
 
     private static string Shorten(string text) => text.Length <= 40 ? text : text[..40].TrimEnd() + "…";
