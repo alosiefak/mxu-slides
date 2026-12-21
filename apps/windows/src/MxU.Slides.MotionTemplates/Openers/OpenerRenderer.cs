@@ -100,6 +100,7 @@ public sealed partial class OpenerRenderer : IDisposable
         if (target.Width != Width || target.Height != Height) throw new ArgumentException("The picture isn't this renderer's size", nameof(target));
         var canvas = target.Canvas;
         canvas.ResetMatrix();
+        WordsAt = SKRect.Empty;
         if (frame.Black >= 1)
         {
             canvas.Clear(SKColors.Black);
@@ -148,6 +149,11 @@ public sealed partial class OpenerRenderer : IDisposable
             canvas.DrawRect(0, 0, Width, Height, scrim);
         }
 
+        // Phase 25: the look's set piece. Its backdrop is behind the words, at the pictures' depth.
+        stage = frame.Stage;
+        into = target;
+        if (stage is not null) DrawBackdrop(target, canvas, stage, camera);
+
         var words = camera.Layer(OpenerCamera.WordsDepth);
         foreach (var card in frame.Cards)
         {
@@ -156,6 +162,7 @@ public sealed partial class OpenerRenderer : IDisposable
             DrawCard(canvas, card, frame.BackgroundPhase);
             canvas.Restore();
         }
+        if (stage is not null) DrawOverlay(target, stage);
 
         if (frame.Letterbox > 0) DrawLetterbox(canvas, frame.Letterbox);
 
@@ -285,11 +292,15 @@ public sealed partial class OpenerRenderer : IDisposable
 
         public SKImage? Glow { get; init; }
 
+        /// <summary>Phase 25: the letters' outlines, one stroke at a time (traced titles and constellations).</summary>
+        public TracedOutline? Outline { get; init; }
+
         public void Dispose()
         {
             Image.Dispose();
             Bare?.Dispose();
             Glow?.Dispose();
+            Outline?.Dispose();
         }
     }
 
@@ -311,12 +322,21 @@ public sealed partial class OpenerRenderer : IDisposable
         var besidePicture = layout == OpenerLayout.Stack && card is { PictureBeside: true } ? picture : null;
         var abovePicture = layout == OpenerLayout.Stack && card is { Picture: not null, PictureBeside: false } ? picture : null;
         if (style.Shape == AccentShape.Blobs) DrawBlobs(canvas, card.Accent, phase, layout != OpenerLayout.Stack || besidePicture is not null);
+        var plain = layout == OpenerLayout.Stack && besidePicture is null && card.Chip is null;
+        // Phase 25: the kinetic stack sets its own words, as one justified block.
+        if (style.Scene == TitleScene.Stack && plain && abovePicture is null && card.Lines.Count > 0)
+        {
+            DrawStack(canvas, card, phase);
+            return;
+        }
 
         // The words' column: the whole width, or the left half when a picture has the right.
         var column = layout switch
         {
             OpenerLayout.Split => new SKRect(margin * 0.8f, 0, 0.5f * w - 0.03f * w, h),
             OpenerLayout.Giving => new SKRect(margin, 0, 0.56f * w, h),
+            // Phase 25: the editorial page leaves the left third to its huge initial.
+            _ when style.Scene == TitleScene.Editorial && plain => new SKRect(0.385f * w, 0, w - margin, h),
             _ => besidePicture is null ? new SKRect(margin, 0, w - margin, h) : new SKRect(margin, 0, 0.5f * w, h),
         };
         var bar = look.Left ? 0.034f * h : 0;
@@ -356,6 +376,10 @@ public sealed partial class OpenerRenderer : IDisposable
         var left = float.MaxValue;
         var right = float.MinValue;
 
+        // Phase 25: where everything will be, so the set piece can be drawn round it before the words.
+        var scene = stage is not null && style.Scene != TitleScene.None ? Lay(blocks.Select(b => (b.Sprite, b.Line, b.Height, b.GapAfter)).ToList(), column, bar, y, card) : null;
+        if (scene is not null) DrawBehind(canvas, card, scene);
+
         foreach (var (sprite, line, blockHeight, gapAfter, rule) in blocks)
         {
             if (sprite is null || line is null)
@@ -377,7 +401,7 @@ public sealed partial class OpenerRenderer : IDisposable
                 if (line.Role == OpenerRole.Kicker) firstKicker = false;
                 if (line.Opacity > 0 || line.Motion is not null) DrawLine(canvas, sprite, line, x, y, blockHeight, card);
             }
-            if (rule && card.Accent > 0)
+            if (rule && card.Accent > 0 && style.Scene != TitleScene.Ink)
             {
                 // A short thin rule under the title, drawing outward from its middle.
                 var half = 0.05f * h * (float)card.Accent;
@@ -389,6 +413,8 @@ public sealed partial class OpenerRenderer : IDisposable
             y += blockHeight + gapAfter;
         }
 
+        if (left <= right) NoteWords(canvas, new SKRect(left, top, right, top + total));
+
         if (look.Left && card.Accent > 0 && total > 0)
         {
             // The accent bar beside the words, growing downward.
@@ -398,6 +424,7 @@ public sealed partial class OpenerRenderer : IDisposable
         }
         if (style.Shape == AccentShape.Frame && card.Accent > 0 && right > left)
             DrawFrame(canvas, new SKRect(Math.Min(left, column.MidX - 0.2f * w) - 0.05f * h, top - 0.06f * h, Math.Max(right, column.MidX + 0.2f * w) + 0.05f * h, top + total + 0.06f * h), card.Accent);
+        if (scene is not null) DrawFront(canvas, card, scene);
 
         canvas.Restore();
 
@@ -445,7 +472,8 @@ public sealed partial class OpenerRenderer : IDisposable
         // The sprite's picture is a whole number of pixels: placed at exactly its own size, its pieces fall where they were cut.
         (sw, sh) = (sprite.Image.Width, sprite.Image.Height);
         var place = new SKRect(x - sprite.Pad, y + blockHeight / 2 - (sprite.Height + 2 * sprite.Pad) / 2, x - sprite.Pad + sw, y + blockHeight / 2 - (sprite.Height + 2 * sprite.Pad) / 2 + sh);
-        DrawPieces(canvas, sprite, motion, place);
+        if (motion.Animator == TextAnimator.Trace) DrawTraced(canvas, sprite, motion, place);
+        else DrawPieces(canvas, sprite, motion, place);
         var restful = motion.Enter >= 1 && motion.Exit <= 0;
         if (IsTitle(line.Role) && sprite.Glow is not null && card.Glow > 0) DrawGlow(canvas, sprite, place, card.Glow * line.Opacity);
         if (IsTitle(line.Role) && restful && card.Sweep is > -0.3 and < 1.3) DrawSweep(canvas, sprite, place, card.Sweep);
@@ -466,12 +494,14 @@ public sealed partial class OpenerRenderer : IDisposable
     private (SKTypeface Face, float Size, SKColor Colour, float Tracking, bool Caps, float Leading) StyleOf(OpenerRole role)
     {
         float h = Height;
-        var soft = SKColors.White.WithAlpha(225);
+        var soft = style.Ink == TitleInk.Deep ? DeepInk.WithAlpha(230) : SKColors.White.WithAlpha(225);
+        var ink = style.Ink == TitleInk.Deep ? DeepInk : SKColors.White;
+        var kicker = style.Ink == TitleInk.Deep ? Plate : accent;
         return role switch
         {
-            OpenerRole.Title => (titleFace, (float)look.TitleSize * h, SKColors.White, (float)look.TitleTracking, look.Caps, look.Caps ? 1.08f : 1.16f),
-            OpenerRole.Hero => (titleFace, (float)Math.Min(0.2, look.TitleSize * 1.5) * h, SKColors.White, (float)look.TitleTracking, look.Caps, look.Caps ? 1.04f : 1.1f),
-            OpenerRole.Kicker => (textFace, 0.034f * h, accent, 0.22f, true, 1.3f),
+            OpenerRole.Title => (titleFace, (float)look.TitleSize * h, ink, (float)look.TitleTracking, look.Caps, look.Caps ? 1.08f : 1.16f),
+            OpenerRole.Hero => (titleFace, (float)Math.Min(0.2, look.TitleSize * 1.5) * h, ink, (float)look.TitleTracking, look.Caps, look.Caps ? 1.04f : 1.1f),
+            OpenerRole.Kicker => (textFace, 0.034f * h, kicker, 0.22f, true, 1.3f),
             OpenerRole.Subtitle => (textFace, 0.044f * h, soft, look.Id == "minimal" ? 0.08f : 0.005f, false, 1.3f),
             OpenerRole.Body => (textFace, 0.042f * h, soft, 0.005f, false, 1.42f),
             OpenerRole.Badge => (titleFace, 0.095f * h, SKColors.White, 0, false, 1f),
@@ -482,9 +512,11 @@ public sealed partial class OpenerRenderer : IDisposable
         };
     }
 
-    private Sprite SpriteFor(OpenerRole role, string text, float wrapWidth)
+    /// <param name="size">Phase 25: a letter size of its own (the kinetic stack sizes each row to the block's width); null for the role's.</param>
+    /// <param name="font">Phase 25: a font of its own (the stack's rows each have a different weight); null for the role's.</param>
+    private Sprite SpriteFor(OpenerRole role, string text, float wrapWidth, float? size = null, OpenerFont? font = null)
     {
-        var key = $"{(int)role}|{wrapWidth:0}|{text}";
+        var key = $"{(int)role}|{wrapWidth:0}|{size:0.0}|{font?.PostScriptName}|{text}";
         if (sprites.TryGetValue(key, out var held))
         {
             sprites[key] = (held.Sprite, ++uses);
@@ -499,26 +531,42 @@ public sealed partial class OpenerRenderer : IDisposable
                 sprites.Remove(old.Key);
             }
         }
-        var sprite = MakeSprite(role, text, wrapWidth);
+        var sprite = MakeSprite(role, text, wrapWidth, size, font);
         sprites[key] = (sprite, ++uses);
         return sprite;
     }
 
-    private Sprite MakeSprite(OpenerRole role, string text, float wrapWidth)
+    /// <summary><paramref name="face"/>, or when it lacks a letter of <paramref name="text"/>, a face that has them all (see <see cref="MakeSprite"/>).</summary>
+    private SKTypeface Covering(SKTypeface face, OpenerFont wanted, string text, float size)
+    {
+        using var probe = new SKFont(face, size);
+        if (probe.ContainsGlyphs(text.Replace("\n", "").Replace("\r", ""))) return face;
+        var missing = text.EnumerateRunes().FirstOrDefault(r => !System.Text.Rune.IsControl(r) && !System.Text.Rune.IsWhiteSpace(r) && !probe.ContainsGlyph(r.Value));
+        return Stand_in(wanted, text) ?? SKFontManager.Default.MatchCharacter(missing.Value) ?? face;
+    }
+
+    /// <summary>The face a line in <paramref name="role"/> saying <paramref name="text"/> is drawn in (for the tests: Yoruba must never lose a letter).</summary>
+    internal SKTypeface FaceFor(OpenerRole role, string text)
+    {
+        var (face, size, _, _, caps, _) = StyleOf(role);
+        var wanted = IsTitle(role) || role is OpenerRole.Digits or OpenerRole.Badge or OpenerRole.BadgeLabel ? look.TitleFont : look.TextFont;
+        if (caps) text = text.ToUpperInvariant();
+        return Covering(face, wanted, text.Normalize(System.Text.NormalizationForm.FormC), size);
+    }
+
+    private Sprite MakeSprite(OpenerRole role, string text, float wrapWidth, float? sizeOverride = null, OpenerFont? fontOverride = null)
     {
         var (face, size, colour, tracking, caps, leading) = StyleOf(role);
+        var wanted = fontOverride ?? (IsTitle(role) || role is OpenerRole.Digits or OpenerRole.Badge or OpenerRole.BadgeLabel ? look.TitleFont : look.TextFont);
+        if (fontOverride is not null) face = Faced(fontOverride);
+        if (sizeOverride is { } own) size = own;
         if (caps) text = text.ToUpperInvariant();
         // Composed where Unicode can ("ẹ" one character, not e and a dot), so fewer accents stand alone.
         text = text.Normalize(System.Text.NormalizationForm.FormC);
-        // A character the look's font hasn't got (another alphabet, an emoji): the whole line goes in a Windows font that has it.
-        using (var probe = new SKFont(face, size))
-        {
-            if (!probe.ContainsGlyphs(text.Replace("\n", "").Replace("\r", "")))
-            {
-                var missing = text.EnumerateRunes().FirstOrDefault(r => !System.Text.Rune.IsControl(r) && !System.Text.Rune.IsWhiteSpace(r) && !probe.ContainsGlyph(r.Value));
-                face = SKFontManager.Default.MatchCharacter(missing.Value) ?? face;
-            }
-        }
+        // A character the look's font hasn't got: Yoruba's ẹ ọ ṣ in DM Serif Display or Poppins, say
+        // (Phase 25: a font of the same kind that has them, so a Yoruba title still looks designed), or
+        // another alphabet or an emoji (a Windows font that has it). The whole line changes, never one letter.
+        face = Covering(face, wanted, text, size);
 
         // A title too long for three lines is set smaller, rather than running off the screen.
         var maxLines = role switch { OpenerRole.Title => 3, OpenerRole.Hero => 2, OpenerRole.Body => 7, OpenerRole.Digits or OpenerRole.Badge or OpenerRole.BadgeLabel => 1, _ => 2 };
@@ -547,10 +595,14 @@ public sealed partial class OpenerRenderer : IDisposable
             var height = capHeight + lineHeight * (lines.Count - 1) + (role is OpenerRole.Digits or OpenerRole.Badge or OpenerRole.BadgeLabel ? 0 : metrics.Descent * 0.5f);
             var blur = 0.011f * Height;
             var pad = (float)Math.Ceiling(blur * 3 + 0.02f * Height);
+            // Phase 25: dark words on light paper cast only a faint shadow; gold foil is a gradient, light at the top of the letters.
+            var deep = style.Ink == TitleInk.Deep;
+            var gold = style.Ink == TitleInk.Gold && (IsTitle(role) || role == OpenerRole.Digits);
+            using var foil = gold ? Foil(pad, font.Size * leading, font.Size) : null;
             using var paint = new SKPaint
             {
-                Color = colour, IsAntialias = true,
-                ImageFilter = SKImageFilter.CreateDropShadow(0, 0.004f * Height, blur, blur, SKColors.Black.WithAlpha(150)),
+                Color = colour, IsAntialias = true, Shader = foil,
+                ImageFilter = SKImageFilter.CreateDropShadow(0, 0.004f * Height, blur, blur, SKColors.Black.WithAlpha((byte)(deep ? 40 : 150))),
             };
             var info = new SKImageInfo((int)Math.Ceiling(width + 2 * pad), (int)Math.Ceiling(height + 2 * pad), SKColorType.Bgra8888, SKAlphaType.Premul);
             var baselines = new float[lines.Count];
@@ -577,9 +629,9 @@ public sealed partial class OpenerRenderer : IDisposable
             var image = Draw(paint);
             // A title in a look with a light sweep or a glow keeps two more copies: bare, and blurred.
             SKImage? bare = null, glow = null;
-            if (IsTitle(role) && (style.Sweep || style.Bloom > 0))
+            if (IsTitle(role) && (style.Sweep || style.Bloom > 0 || NeedsBare))
             {
-                using var plain = new SKPaint { Color = colour, IsAntialias = true };
+                using var plain = new SKPaint { Color = colour, IsAntialias = true, Shader = foil };
                 bare = Draw(plain);
                 var spread = Math.Min(font.Size * 0.16f, pad / 2.6f);
                 using var softBlur = SKImageFilter.CreateBlur(spread, spread);
@@ -588,7 +640,9 @@ public sealed partial class OpenerRenderer : IDisposable
             }
             var unit = UnitOf(role);
             var units = unit == TextUnit.Line ? [] : Units(font, lines, starts, baselines, capHeight, tracking, unit, info.Width, info.Height);
-            return new Sprite(image, width, height, pad) { Units = units, Size = font.Size, CapHeight = capHeight, Bare = bare, Glow = glow };
+            // Phase 25: a title that is traced, or that stars gather on, keeps its letters' outlines.
+            var outline = IsTitle(role) && NeedsOutline ? Outline(font, lines, starts, baselines, tracking) : null;
+            return new Sprite(image, width, height, pad) { Units = units, Size = font.Size, CapHeight = capHeight, Bare = bare, Glow = glow, Outline = outline };
         }
     }
 
@@ -792,7 +846,9 @@ public sealed partial class OpenerRenderer : IDisposable
     }
 
     /// <summary>A font the app ships, from the library's fonts folder; failing that the installed one, or Windows' default.</summary>
-    private SKTypeface Face(OpenerFont font)
+    private SKTypeface Face(OpenerFont font) => FaceUncached(font);
+
+    private SKTypeface FaceUncached(OpenerFont font)
     {
         if (fonts?.Find(new LottieFont(font.PostScriptName, font.Family, font.Style, null)) is { } bytes)
         {
@@ -807,6 +863,7 @@ public sealed partial class OpenerRenderer : IDisposable
     public void Dispose()
     {
         DisposeLightPictures();
+        DisposeScenes();
         foreach (var held in sprites.Values) held.Sprite.Dispose();
         sprites.Clear();
         clipBitmap.Dispose();

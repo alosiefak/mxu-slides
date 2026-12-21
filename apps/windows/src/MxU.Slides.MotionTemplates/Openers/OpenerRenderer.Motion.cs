@@ -180,6 +180,11 @@ public sealed partial class OpenerRenderer
     /// <summary>Draws a line's words or letters, each where <see cref="KineticText.State"/> puts it, cut from the sprite placed at <paramref name="place"/>.</summary>
     private void DrawPieces(SKCanvas canvas, Sprite sprite, TextMotion motion, SKRect place)
     {
+        if (motion.Animator == TextAnimator.Reveal && !(motion.Enter >= 1 && motion.Exit <= 0))
+        {
+            DrawRevealed(canvas, sprite, motion, place);
+            return;
+        }
         var units = sprite.Units;
         if (units.Count == 0 || (motion.Enter >= 1 && motion.Exit <= 0))
         {

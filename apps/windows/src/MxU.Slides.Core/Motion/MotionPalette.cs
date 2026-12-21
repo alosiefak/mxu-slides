@@ -32,6 +32,9 @@ public sealed record MotionPalette(string Name, IReadOnlyList<string> Colors)
         new("Christmas Gold", ["#080503", "#4A0B10", "#A8782A", "#FFE6A8"]),
         new("Easter Morning", ["#0A0B12", "#2E3A6B", "#E9A6C0", "#FFF3C4"]),
         new("Harvest", ["#0B0602", "#4A2A08", "#C8641E", "#F6C453"]),
+        // Phase 25: for the Heritage (Adire indigo) and Neon Line title looks.
+        new("Indigo", ["#03051A", "#0E1A4F", "#2F4FA8", "#DCE6FF"]),
+        new("Neon", ["#05020D", "#1A0B3D", "#FF2E88", "#3BE8FF"]),
     ];
 
     /// <summary>The preset called <paramref name="name"/> (any case), or null.</summary>

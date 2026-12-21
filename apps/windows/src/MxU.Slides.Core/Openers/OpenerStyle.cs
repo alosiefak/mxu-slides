@@ -74,5 +74,16 @@ public sealed record OpenerStyle
 
     public AccentShape Shape { get; init; } = AccentShape.None;
 
+    // MARK: Phase 25's title collection
+
+    /// <summary>The set piece the painter builds round the words (<see cref="TitleScene"/>).</summary>
+    public TitleScene Scene { get; init; } = TitleScene.None;
+
+    /// <summary>How much later than usual the words start, in seconds, so a set piece can make its entrance first (the doors open, the stars gather).</summary>
+    public double Delay { get; init; }
+
+    /// <summary>What colour the words are.</summary>
+    public TitleInk Ink { get; init; } = TitleInk.White;
+
     public static readonly OpenerStyle Plain = new();
 }
