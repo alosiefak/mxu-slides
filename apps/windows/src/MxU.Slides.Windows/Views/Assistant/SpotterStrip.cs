@@ -59,6 +59,7 @@ public sealed class SpotterStrip : UserControl
         panel.Children.Add(note);
         panel.Children.Add(heard);
         panel.Children.Add(spots);
+        panel.Children.Add(Follow = new FollowSermonStrip(model)); // Phase 22: Follow the sermon, on the same listening
         card = new Border
         {
             Child = panel, Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 8, 0, 0), CornerRadius = new CornerRadius(6),
@@ -86,6 +87,9 @@ public sealed class SpotterStrip : UserControl
     private readonly ComboBox engines = new() { MinWidth = 170, Margin = new Thickness(0, 0, 10, 0) };
     private readonly TextBlock note = new() { FontSize = 11, Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap };
     private bool drawingEngines;
+
+    /// <summary>Follow the sermon's part of the strip (Phase 22).</summary>
+    public FollowSermonStrip Follow { get; }
 
     /// <summary>The recognizer picker (the self-test reads it).</summary>
     public ComboBox EnginePicker => engines;

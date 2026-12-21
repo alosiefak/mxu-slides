@@ -148,7 +148,7 @@ public sealed partial class MainViewModel
         NoteDocument Note, NoteBody Body, string ThemeId,
         IReadOnlyDictionary<string, SlideRowOverride> Overrides,
         IReadOnlyDictionary<string, NoteSlideBuilder.SwitchOverride> Switches,
-        string? AddToPresentationId, NoteSlideMarks.AutoMark AutoMark);
+        string? AddToPresentationId, NoteSlideMarks.AutoMark AutoMark, bool QuoteLook = false);
 
     /// <summary>Makes the slides, saves the deck and the note's memory of them, and opens the deck.</summary>
     public Presentation MakeSlides(MakeSlidesRequest request)
@@ -162,6 +162,7 @@ public sealed partial class MainViewModel
         var target = request.AddToPresentationId is { } existingId ? Library.Get<Presentation>(existingId) : null;
         var themeId = target?.ThemeId ?? request.ThemeId;
         var built = NoteLiveUpdates.NewSlides(groups, themeId, map, ThemeById, NotePlanner(map.Options, NotePictureAspects(body)), mediaIds, request.Overrides, request.Switches);
+        if (request.QuoteLook) AsQuoteCards(built, groups, Settings.SermonPreacher); // Phase 22 (MainViewModel.FollowSermon.cs)
 
         Presentation deck;
         if (target is not null)
