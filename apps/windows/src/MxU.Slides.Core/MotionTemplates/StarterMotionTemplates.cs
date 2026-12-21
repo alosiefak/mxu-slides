@@ -13,13 +13,16 @@ namespace MxU.Slides.Core.MotionTemplates;
 /// <item><b>Title Card</b>: a full-screen welcome with three soft glows drifting on an
 /// eight-second loop, for a background before the service.</item>
 /// </list>
+/// Phase 19 adds five more, each with a designed way in and out (springs, wipes and snaps, not
+/// just fades): <b>Speaker Strap</b>, <b>Sermon Point</b>, <b>Announcement Card</b>,
+/// <b>Offering</b> and <b>Welcome</b> (in <c>StarterMotionTemplates.More.cs</c>).
 /// The lower thirds have In, Hold and Out markers, so they animate in, hold, and animate out on
 /// Take Down (<see cref="MotionTimeline"/>). Their words, colours and the title card's glows are
 /// all fields (<see cref="MotionFields"/>). They use the fonts the app ships (Montserrat, DM
 /// Serif Display, Bebas Neue: Core/Library/BundledFonts.cs).
 /// Windows only: the Mac has no Lottie support.
 /// </summary>
-public static class StarterMotionTemplates
+public static partial class StarterMotionTemplates
 {
     public sealed record Starter(string Id, string Name, string Description, MotionUse Use, Func<LottieDocument> Make);
 
@@ -28,6 +31,11 @@ public static class StarterMotionTemplates
         new("starter.name-strap", "Name Strap", "A name and title on a plate, with a gold accent. Animates in, holds, and out on Take Down.", MotionUse.Overlay, NameStrap),
         new("starter.scripture-bar", "Scripture Bar", "A verse and its reference on a wide bar under a gold rule. Long verses shrink to fit.", MotionUse.Overlay, ScriptureBar),
         new("starter.title-card", "Title Card", "A full-screen welcome with soft glows drifting on a seamless loop.", MotionUse.Background, TitleCard),
+        new("starter.speaker-strap", "Speaker Strap", "A name and role on a light plate that rises from a coloured line; a square accent snaps in.", MotionUse.Overlay, SpeakerStrap),
+        new("starter.sermon-point", "Sermon Point", "A numbered point: the number spins in on a disc and the point slides out beside it.", MotionUse.Overlay, SermonPoint),
+        new("starter.announcement-card", "Announcement Card", "A colourful card that sweeps in from the right with a title, details and when.", MotionUse.Overlay, AnnouncementCard),
+        new("starter.offering", "Offering", "A giving band: a gold rule draws out, the band rises behind it, a diamond pops.", MotionUse.Overlay, Offering),
+        new("starter.welcome", "Welcome", "A full-screen WELCOME that settles in with a glow and rules drawing out either side.", MotionUse.Overlay, Welcome),
     ];
 
     /// <summary>Puts the starters in the catalogue, or refreshes them when this version of the app draws them differently.</summary>

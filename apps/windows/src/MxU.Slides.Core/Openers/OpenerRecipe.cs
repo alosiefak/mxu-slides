@@ -4,7 +4,11 @@ using MxU.Slides.Core.Motion;
 
 namespace MxU.Slides.Core.Openers;
 
-/// <summary>The four things "Make an opener…" makes.</summary>
+/// <summary>
+/// The things "Make an opener…" makes. The first four are Phase 13's; the last four Phase 19's.
+/// A kind is only ever kept in the recipe, a Windows extra (never in a shared document), so new
+/// ones can be added; only add at the end, and never rename one (a recipe stores the name).
+/// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<OpenerKind>))]
 public enum OpenerKind
 {
@@ -19,6 +23,18 @@ public enum OpenerKind
 
     /// <summary>Announcement cards, each held a few seconds, looping seamlessly.</summary>
     Announcements,
+
+    /// <summary>A welcome: the church's name, "Welcome" and the service's title (6–20 s).</summary>
+    Welcome,
+
+    /// <summary>A giving card held while the offering is taken: a title, how to give, a QR code or logo. Loops seamlessly.</summary>
+    Offering,
+
+    /// <summary>The sermon's title, its series, the speaker and the scripture, with a camera move (6–20 s).</summary>
+    SermonTitle,
+
+    /// <summary>One event: a date chip, the time and place, and a picture (6–20 s).</summary>
+    Event,
 }
 
 /// <summary>One card of an announcement loop.</summary>
@@ -45,6 +61,12 @@ public sealed record OpenerRecipe
     public const string Folder = "Openers";
 
     public const int MaxCountdownSeconds = 600;
+
+    /// <summary>The shortest and longest a welcome, sermon title or event card can be.</summary>
+    public const double MinCardSeconds = 6, MaxCardSeconds = 20;
+
+    /// <summary>The shortest and longest an offering loop can be.</summary>
+    public const double MinOfferingSeconds = 8, MaxOfferingSeconds = 30;
     public const int MaxMontageSeconds = 600;
 
     public OpenerKind Kind { get; init; }
@@ -89,6 +111,32 @@ public sealed record OpenerRecipe
     /// <summary>Announcement loop: how long each card is up, in whole seconds (3–30).</summary>
     public int CardSeconds { get; init; } = 8;
 
+    // MARK: Phase 19's kinds
+
+    /// <summary>Welcome: the church's name, over the title.</summary>
+    public string Church { get; init; } = "";
+
+    /// <summary>Sermon title: who is preaching.</summary>
+    public string Speaker { get; init; } = "";
+
+    /// <summary>Sermon title: the scripture ("Ephesians 2:8–9").</summary>
+    public string Reference { get; init; } = "";
+
+    /// <summary>Offering: how to give (bank details, text-to-give), one way a line. Event: a line about it.</summary>
+    public string Details { get; init; } = "";
+
+    /// <summary>Event: the day, for its date chip; null for no chip.</summary>
+    public DateOnly? EventDate { get; init; }
+
+    /// <summary>Event: the time ("6:30 pm").</summary>
+    public string EventTime { get; init; } = "";
+
+    /// <summary>Event: where ("Main hall").</summary>
+    public string Place { get; init; } = "";
+
+    /// <summary>How it starts and ends; null for the look's own (<see cref="OpenerLook.Transition"/>). Loops have none: they never start or end.</summary>
+    public OpenerTransition? Transition { get; init; }
+
     /// <summary>The picture's height: 1080 (the default) or 2160. The width is 16:9.</summary>
     public int Height { get; init; } = 1080;
 
@@ -109,6 +157,18 @@ public sealed record OpenerRecipe
         OpenerKind.Bumper => new() { Kind = kind, Title = "A New Beginning", Subtitle = "A sermon series in the book of Ruth", Seconds = 8 },
         OpenerKind.Countdown => new() { Kind = kind, Look = "bold", Title = "Service starts in", Seconds = 300, EndTitle = "Welcome" },
         OpenerKind.Montage => new() { Kind = kind, Look = "serif", Title = "", Seconds = 0 },
+        OpenerKind.Welcome => new() { Kind = kind, Look = "cinematic", Title = "Welcome", Subtitle = "Sunday Service", Seconds = 10 },
+        OpenerKind.Offering => new()
+        {
+            Kind = kind, Look = "serif", Title = "Tithes & Offering", Subtitle = "God loveth a cheerful giver · 2 Corinthians 9:7",
+            Details = "Give at the welcome desk\nor by card at the back of the hall", Seconds = 12,
+        },
+        OpenerKind.SermonTitle => new() { Kind = kind, Look = "cinematic", Title = "Grace That Holds", Subtitle = "Rooted · Part 2", Speaker = "Guest speaker", Reference = "Ephesians 2:8", Seconds = 10 },
+        OpenerKind.Event => new()
+        {
+            Kind = kind, Look = "vibrant", Title = "Carol Night", EventTime = "6:30 pm", Place = "Main hall", Details = "Carols, mince pies and a warm welcome for all the family.",
+            EventDate = new DateOnly(2026, 12, 24), Seconds = 10,
+        },
         _ => new()
         {
             Kind = kind, Look = "broadcast",
@@ -140,9 +200,19 @@ public sealed record OpenerRecipe
             EndTitle = EndTitle ?? "",
             Picture = string.IsNullOrWhiteSpace(Picture) ? null : Picture,
             Music = string.IsNullOrWhiteSpace(Music) ? null : Music,
+            Church = Church ?? "",
+            Speaker = Speaker ?? "",
+            Reference = Reference ?? "",
+            Details = Details ?? "",
+            EventTime = EventTime ?? "",
+            Place = Place ?? "",
+            Transition = Transition is { } transition && Enum.IsDefined(transition) ? transition : null,
             Seconds = Kind switch
             {
                 OpenerKind.Bumper => Math.Clamp(seconds, 5, 15),
+                OpenerKind.Welcome or OpenerKind.SermonTitle or OpenerKind.Event => Math.Clamp(seconds <= 0 ? 10 : seconds, MinCardSeconds, MaxCardSeconds),
+                // A loop must be a whole number of seconds, so its frames and its background's turns come round exactly.
+                OpenerKind.Offering => Math.Clamp(Math.Round(seconds <= 0 ? 12 : seconds), MinOfferingSeconds, MaxOfferingSeconds),
                 OpenerKind.Countdown => Math.Clamp(Math.Round(seconds), 10, MaxCountdownSeconds),
                 OpenerKind.Montage => seconds <= 0 ? 0 : Math.Clamp(seconds, 5, MaxMontageSeconds),
                 _ => 0,
@@ -156,12 +226,16 @@ public sealed record OpenerRecipe
         };
     }
 
-    /// <summary>The name a new opener gets: "A New Beginning · Bumper", "Countdown 5:00", "Montage", "Announcements (3)".</summary>
+    /// <summary>The name a new opener gets: "A New Beginning · Bumper", "Countdown 5:00", "Montage", "Announcements (3)", "Welcome · Sunday Service".</summary>
     public string SuggestedName() => Kind switch
     {
         OpenerKind.Bumper => string.IsNullOrWhiteSpace(Title) ? "Bumper" : $"{Title.Trim()} · Bumper",
         OpenerKind.Countdown => $"Countdown {OpenerPlan.CountdownText(Math.Clamp(Math.Round(Seconds), 10, MaxCountdownSeconds))}",
         OpenerKind.Montage => string.IsNullOrWhiteSpace(Title) ? "Montage" : $"{Title.Trim()} · Montage",
+        OpenerKind.Welcome => string.IsNullOrWhiteSpace(Subtitle) ? "Welcome" : $"Welcome · {Subtitle.Trim()}",
+        OpenerKind.Offering => "Offering",
+        OpenerKind.SermonTitle => string.IsNullOrWhiteSpace(Title) ? "Sermon title" : $"{Title.Trim()} · Sermon",
+        OpenerKind.Event => string.IsNullOrWhiteSpace(Title) ? "Event" : $"{Title.Trim()} · Event",
         _ => $"Announcements ({Math.Max(1, Cards.Count)})",
     };
 
@@ -170,7 +244,11 @@ public sealed record OpenerRecipe
     /// "Loop" kind); the others are videos that play once.
     /// </summary>
     [JsonIgnore]
-    public bool Loops => Kind == OpenerKind.Announcements;
+    public bool Loops => Kind is OpenerKind.Announcements or OpenerKind.Offering;
+
+    /// <summary>How it starts and ends: the one chosen, or the look's own.</summary>
+    [JsonIgnore]
+    public OpenerTransition ResolvedTransition => Transition ?? (OpenerLooks.Find(Look) ?? OpenerLooks.All[0]).Transition;
 
     [JsonIgnore]
     public MediaClassification Classification => Loops ? MediaClassification.Background : MediaClassification.Foreground;

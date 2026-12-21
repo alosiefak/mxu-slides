@@ -48,6 +48,24 @@ public sealed class OpenerVideoTests : IDisposable
         return path;
     }
 
+    /// <summary>A made-up square pattern standing in for a giving QR code (not a real code): small, black and white, a PNG.</summary>
+    private string Squares(string name)
+    {
+        var path = Path.Combine(scratch, name);
+        using var bitmap = new SKBitmap(29, 29);
+        var random = new Random(4);
+        for (var y = 0; y < 29; y++)
+            for (var x = 0; x < 29; x++)
+            {
+                var corner = (x < 7 && y < 7) || (x > 21 && y < 7) || (x < 7 && y > 21);
+                var ring = corner && (Math.Max(Math.Abs(x % 22 - 3), Math.Abs(y % 22 - 3)) is 3 or < 2);
+                bitmap.SetPixel(x, y, (corner ? ring : random.Next(2) == 0) ? SKColors.Black : SKColors.White);
+            }
+        using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+        File.WriteAllBytes(path, data.ToArray());
+        return path;
+    }
+
     /// <summary>A click track at 120 beats a minute, as the montage's music.</summary>
     private sealed class Clicks(double seconds) : IOpenerSound
     {
@@ -292,13 +310,24 @@ public sealed class OpenerVideoTests : IDisposable
                 Cards = [new("Small Groups", "New groups start this month.\nSign up at the welcome desk or online.", photo), new("Youth Night", "Friday at 7 pm in the hall. Bring a friend!")],
             }, 3, 7.4, 11);
         }
+        // Phase 19's kinds, each in its own look and in two others.
+        var code = Squares("code.png");
+        foreach (var look in new[] { "cinematic", "vibrant", "clean" })
+        {
+            Save($"welcome-{look}", OpenerRecipe.For(OpenerKind.Welcome) with { Look = look, Church = "Grace Community Church" }, 0.9, 1.6, 3.2, 5);
+            Save($"sermon-{look}", OpenerRecipe.For(OpenerKind.SermonTitle) with { Look = look }, 0.8, 1.6, 3.4, 5, 9.4);
+            Save($"event-{look}", OpenerRecipe.For(OpenerKind.Event) with { Look = look, Picture = photo }, 0.8, 1.6, 5);
+            Save($"offering-{look}", OpenerRecipe.For(OpenerKind.Offering) with { Look = look, Picture = code }, 0.5, 1.6);
+        }
+        Save("sermon-art", OpenerRecipe.For(OpenerKind.SermonTitle) with { Picture = photo }, 5);
+        Save("event-nophoto-bold", OpenerRecipe.For(OpenerKind.Event) with { Look = "bold" }, 5);
         Save("bumper-logo", OpenerRecipe.For(OpenerKind.Bumper) with { Picture = photo }, 4);
         Save("bumper-logo-broadcast", OpenerRecipe.For(OpenerKind.Bumper) with { Look = "broadcast", Picture = photo }, 4);
         // And how fast a real one is made on this PC: full size, each kind's own background.
         var speeds = new List<string>();
-        foreach (var kind in new[] { OpenerKind.Bumper, OpenerKind.Countdown, OpenerKind.Announcements })
+        foreach (var kind in new[] { OpenerKind.Bumper, OpenerKind.Countdown, OpenerKind.Announcements, OpenerKind.Welcome, OpenerKind.Offering, OpenerKind.SermonTitle, OpenerKind.Event })
         {
-            var recipe = OpenerRecipe.For(kind) with { Seconds = kind == OpenerKind.Countdown ? 10 : 8, EndTitle = "" };
+            var recipe = OpenerRecipe.For(kind) with { Seconds = kind == OpenerKind.Countdown ? 10 : kind == OpenerKind.Offering ? 8 : 8, EndTitle = "" };
             var plan = OpenerPlan.For(recipe);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             OpenerVideoMaker.Render(plan, Path.Combine(folder, $"{kind}.mp4"), Fonts, cancellationToken: Ct);

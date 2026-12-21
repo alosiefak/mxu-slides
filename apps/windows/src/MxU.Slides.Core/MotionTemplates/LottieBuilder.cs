@@ -35,6 +35,12 @@ public sealed class LottieBuilder(string name, double width, double height, doub
 
         public static readonly Ease InOut = new(0.65, 0, 0.35, 1);
 
+        /// <summary>Shoots a little past and settles back (Phase 19): for things that pop or snap into place.</summary>
+        public static readonly Ease Back = new(0.34, 1.56, 0.64, 1);
+
+        /// <summary>Pulls back a touch before it goes (Phase 19): the mirror of <see cref="Back"/>, for things leaving with intent.</summary>
+        public static readonly Ease BackIn = new(0.36, 0, 0.66, -0.56);
+
         public static readonly Ease Linear = new(0, 0, 1, 1);
     }
 
