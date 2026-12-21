@@ -57,6 +57,7 @@ internal sealed class OpenerWindow : Window
     private readonly ComboBox palette = new() { MinWidth = 150 };
     private readonly ComboBox transition = new() { MinWidth = 150 };
     private string? shownLook;
+    private string? ownChurch;
     private readonly StackPanel form = new();
     private readonly TextBlock summary = EditorKit.Muted("", 12, 0);
     private readonly Slider position = new() { Minimum = 0, Maximum = 1, VerticalAlignment = VerticalAlignment.Center };
@@ -172,30 +173,104 @@ internal sealed class OpenerWindow : Window
         return bar;
     }
 
+    /// <summary>
+    /// The looks, on shelves (Phase 25): Everyday, Worship, Word, Celebrations, Seasons, Youth and
+    /// Solemn. Each tile is a still of this opener in that look; pointing at one plays it, small.
+    /// </summary>
     private FrameworkElement Looks()
     {
         var panel = new StackPanel();
         panel.Children.Add(EditorKit.Section("LOOK", top: 0));
-        foreach (var look in OpenerLooks.All)
+        foreach (var (group, looks) in OpenerLooks.Shelves())
         {
-            var picture = new Border
+            panel.Children.Add(new TextBlock
             {
-                CornerRadius = new CornerRadius(4), ClipToBounds = true, Width = OpenerPreviewer.StillWidth, Height = OpenerPreviewer.StillHeight, Background = Brushes.Black,
-                Child = new Image { Source = previewer.Stills[look.Id], Stretch = Stretch.UniformToFill },
-            };
-            var label = new TextBlock { Text = look.Name, FontSize = 11, Margin = new Thickness(2, 3, 0, 1) };
-            var tile = new Border
-            {
-                BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(6), Padding = new Thickness(2), Margin = new Thickness(0, 0, 0, 4),
-                Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand, ToolTip = look.Description, HorizontalAlignment = HorizontalAlignment.Left,
-                Child = new StackPanel { Children = { picture, label } },
-            };
-            var id = look.Id;
-            tile.MouseLeftButtonUp += (_, _) => Change(r => r with { Look = id });
-            lookTiles[look.Id] = tile;
-            panel.Children.Add(tile);
+                Text = ShelfName(group), FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(2, 8, 0, 4),
+                Foreground = EditorKit.Res<Brush>("MutedText"),
+            });
+            foreach (var look in looks) panel.Children.Add(LookTile(look));
         }
         return new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    }
+
+    internal static string ShelfName(LookGroup group) => group switch
+    {
+        LookGroup.Everyday => "Everyday",
+        LookGroup.Worship => "Worship",
+        LookGroup.Word => "The Word",
+        LookGroup.Celebrations => "Celebrations",
+        LookGroup.Seasons => "Seasons",
+        LookGroup.Youth => "Youth and children",
+        _ => "Quiet and solemn",
+    };
+
+    private Border LookTile(OpenerLook look)
+    {
+        var picture = new Border
+        {
+            CornerRadius = new CornerRadius(4), ClipToBounds = true, Width = OpenerPreviewer.StillWidth, Height = OpenerPreviewer.StillHeight, Background = Brushes.Black,
+            Child = new Image { Source = previewer.Stills[look.Id], Stretch = Stretch.UniformToFill },
+        };
+        var label = new TextBlock { Text = look.Name, FontSize = 11, Margin = new Thickness(2, 3, 0, 1) };
+        var tile = new Border
+        {
+            BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(6), Padding = new Thickness(2), Margin = new Thickness(0, 0, 0, 4),
+            Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand, ToolTip = look.Description, HorizontalAlignment = HorizontalAlignment.Left,
+            Child = new StackPanel { Children = { picture, label } },
+        };
+        var id = look.Id;
+        tile.MouseLeftButtonUp += (_, _) => Change(r => r with { Look = id });
+        // Pointing at a look plays it in its tile, so its motion can be seen before it's picked.
+        tile.MouseEnter += (_, _) => previewer.Hovered = id;
+        tile.MouseLeave += (_, _) =>
+        {
+            if (previewer.Hovered == id) previewer.Hovered = null;
+        };
+        lookTiles[look.Id] = tile;
+        return tile;
+    }
+
+    /// <summary>
+    /// The ready-made title cards (Phase 25), on the same shelves as the looks: picking one sets
+    /// the look, colours and words for that moment. The church's name typed already is kept, and
+    /// so is a logo. Everything can be changed afterwards.
+    /// </summary>
+    private FrameworkElement CardPicker()
+    {
+        var picker = new ComboBox { MinWidth = 220, ToolTip = "A finished title card for a moment in the service or the year" };
+        picker.Items.Add(new ComboBoxItem { Content = "Choose a ready-made card…", Tag = null });
+        foreach (var (group, cards) in TitleCards.Shelves())
+        {
+            picker.Items.Add(new ComboBoxItem { Content = ShelfName(group), IsEnabled = false, FontWeight = FontWeights.SemiBold, FontSize = 11 });
+            foreach (var card in cards) picker.Items.Add(new ComboBoxItem { Content = "   " + card.Name, Tag = card.Id });
+        }
+        picker.SelectedIndex = 0;
+        picker.SelectionChanged += (_, _) =>
+        {
+            if ((picker.SelectedItem as ComboBoxItem)?.Tag is not string id || TitleCards.Find(id) is not { } card) return;
+            UseCard(card);
+        };
+        return picker;
+    }
+
+    /// <summary>Fills the Welcome form in from <paramref name="card"/>, keeping the church's name and logo already given.</summary>
+    internal void UseCard(TitleCard card)
+    {
+        if (kind != OpenerKind.Welcome) Pick(OpenerKind.Welcome);
+        Change(r =>
+        {
+            // The church's own name, once typed, survives any number of cards (one card's small line,
+            // like the Yoruba welcome's "Ìsìn Ọjọ́ Àìkú", isn't mistaken for it).
+            if (!string.IsNullOrWhiteSpace(r.Church) && TitleCards.All.All(c => c.Recipe.Church != r.Church)) ownChurch = r.Church;
+            return card.Recipe with
+            {
+                Church = card.Recipe.Church == TitleCards.ChurchPlaceholder && ownChurch is not null ? ownChurch : card.Recipe.Church,
+                Picture = r.Picture,
+                Height = r.Height,
+                FrameRate = r.FrameRate,
+                Transition = r.Transition,
+            };
+        }, rebuild: true);
     }
 
     private FrameworkElement Middle()
@@ -218,6 +293,12 @@ internal sealed class OpenerWindow : Window
         };
         panel.Children.Add(scrub);
         panel.Children.Add(summary);
+        // Phase 25: any opener as one still picture, at its best moment.
+        var still = EditorKit.Button("Save a still picture", () => _ = SaveStillAsync(),
+            "Adds a 1920 × 1080 picture of this opener at its best moment to the Media bin: for a slide background, or the screens before the video is made");
+        still.HorizontalAlignment = HorizontalAlignment.Left;
+        still.Margin = new Thickness(0, 8, 0, 0);
+        panel.Children.Add(still);
 
         panel.Children.Add(EditorKit.Section("BACKGROUND"));
         background.Items.Add(new ComboBoxItem { Content = "The look's own", Tag = null });
@@ -243,6 +324,33 @@ internal sealed class OpenerWindow : Window
         ((TextBlock)panel.Children[^1]).Margin = new Thickness(0, 8, 0, 0);
         // It scrolls on a small screen (a 1080p laptop at 150 %), so Start and end is never cut off.
         return new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+    }
+
+    /// <summary>Draws the opener's hero frame at full size (off the UI thread) and adds it to the Media bin as a picture.</summary>
+    internal async Task<MediaItem?> SaveStillAsync()
+    {
+        var stillPlan = plan;
+        var name = string.Concat(stillPlan.Recipe.SuggestedName().Select(c => Path.GetInvalidFileNameChars().Contains(c) ? ' ' : c)).Trim();
+        var path = Path.Combine(Path.GetTempPath(), "MxU opener stills", $"{name} · still.png");
+        status.Text = "Drawing a still picture…";
+        try
+        {
+            var fonts = model.MotionFonts;
+            await Task.Run(() => MxU.Slides.MotionTemplates.Openers.OpenerStill.Save(stillPlan, path, fonts));
+            var item = model.ImportMediaFiles([path]).FirstOrDefault();
+            status.Text = item is null ? "The still picture couldn't be added to the Media bin." : $"Added the still “{item.Name}” to the Media bin.";
+            return item;
+        }
+        catch (Exception ex)
+        {
+            Infrastructure.Log.Warn($"Saving an opener still failed: {ex.Message}");
+            status.Text = "The still picture couldn't be made: " + ex.Message;
+            return null;
+        }
+        finally
+        {
+            try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
     }
 
     // MARK: The form, one per kind
@@ -292,7 +400,10 @@ internal sealed class OpenerWindow : Window
                     break;
 
                 case OpenerKind.Welcome:
-                    form.Children.Add(EditorKit.Section("WORDS", top: 0));
+                    form.Children.Add(EditorKit.Section("READY-MADE CARDS", top: 0));
+                    form.Children.Add(CardPicker());
+                    form.Children.Add(EditorKit.Muted("A finished card for the moment (Praise & Worship, Easter, a Yoruba welcome…): its look, colours and words. Change anything after.", 11));
+                    form.Children.Add(EditorKit.Section("WORDS"));
                     form.Children.Add(TextRow("Church", recipe.Church, "The church's name (or leave blank)", (r, text) => r with { Church = text }));
                     form.Children.Add(TextRow("Big word", recipe.Title, "Welcome", (r, text) => r with { Title = text }));
                     form.Children.Add(TextRow("Service", recipe.Subtitle, "The service's title: Sunday Service, Carol Service…", (r, text) => r with { Subtitle = text }));

@@ -82,7 +82,8 @@ public sealed class OpenerPlan
         OpenerKind.Bumper => Seconds / 2,
         OpenerKind.Countdown => Math.Min(3, Recipe.Seconds / 2),
         OpenerKind.Montage => openCard > 0 ? openCard * 0.55 : Shots.Count > 0 ? (Shots[0].Start + Shots[0].End) / 2 : Seconds / 2,
-        OpenerKind.Welcome or OpenerKind.SermonTitle or OpenerKind.Event => Math.Min(Seconds * 0.5, 5),
+        // Phase 25: never before a slow look's title has landed (Constellation's stars gather first), nor once it's leaving.
+        OpenerKind.Welcome or OpenerKind.SermonTitle or OpenerKind.Event => Math.Min(Math.Max(Math.Min(Seconds * 0.5, 5), TitleLands + 0.4), Seconds - 1.8),
         OpenerKind.Offering => 0.5,
         _ => Recipe.CardSeconds * 0.4,
     };

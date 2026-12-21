@@ -22,6 +22,10 @@ namespace MxU.Slides.Windows.Rendering;
 /// UI has taken the last one. The stills are only redrawn once the recipe has stopped changing
 /// for a moment, so typing a title doesn't redraw five of them at every key.
 /// </para>
+/// <para>
+/// Phase 25: the look the mouse is over plays in its tile (<see cref="Hovered"/>), with its own
+/// small renderer on the same thread, so the gallery's looks can be seen moving before one is picked.
+/// </para>
 /// </summary>
 internal sealed class OpenerPreviewer : IDisposable
 {
@@ -38,7 +42,10 @@ internal sealed class OpenerPreviewer : IDisposable
     private double startedAt;
     private double? seekTo;
     private volatile bool waiting;
+    private volatile bool stillWaiting;
     private volatile bool disposed;
+    private volatile string? hovered;
+    private readonly Dictionary<string, byte[]> heroes = [];
 
     public OpenerPreviewer(Dispatcher dispatcher, ILottieFonts fonts)
     {
@@ -66,6 +73,19 @@ internal sealed class OpenerPreviewer : IDisposable
 
     /// <summary>Where the preview has got to, in seconds, each time a picture is shown (on the UI thread).</summary>
     public event Action<double>? Played;
+
+    /// <summary>
+    /// The look the mouse is over (Phase 25), or null: its still plays, small and in a loop, so a
+    /// look's motion can be seen before it's picked. When the mouse leaves, the still comes back.
+    /// </summary>
+    public string? Hovered
+    {
+        get => hovered;
+        set => hovered = value;
+    }
+
+    /// <summary>Pictures shown in a hovered look's tile (the self-test checks they move).</summary>
+    public int HoverFramesShown { get; private set; }
 
     /// <summary>True while an opener renders: the preview drops to a few frames a second, leaving the PC to the render.</summary>
     public bool Quiet { get; set; }
@@ -98,6 +118,13 @@ internal sealed class OpenerPreviewer : IDisposable
         using var stillPictures = new OpenerPictures(StillWidth, StillHeight);
         double changedAt = 0;
         var stillsDue = false;
+        // The hovered look's own small renderer, made again when the look or the opener changes.
+        OpenerRenderer? hoverRenderer = null;
+        OpenerPlan? hoverPlan = null;
+        (string Look, OpenerPlan Of)? hoverFor = null;
+        string? lastHovered = null;
+        double hoverStarted = 0;
+        var tick = 0;
         try
         {
             while (!disposed)
@@ -132,6 +159,25 @@ internal sealed class OpenerPreviewer : IDisposable
                             stillsDue = false;
                             DrawStills(raw ?? showing.Recipe, music, still, stillPictures);
                         }
+                        // Phase 25: the look under the mouse plays in its tile, about 15 pictures a second.
+                        var look = Quiet ? null : hovered;
+                        if (look != lastHovered)
+                        {
+                            if (lastHovered is not null) RestoreStill(lastHovered);
+                            lastHovered = look;
+                            hoverStarted = clock.Elapsed.TotalSeconds;
+                        }
+                        if (look is not null && OpenerLooks.Find(look) is not null && tick++ % 2 == 0 && !stillWaiting)
+                        {
+                            if (hoverFor is not { } made || made.Look != look || !ReferenceEquals(made.Of, showing))
+                            {
+                                hoverRenderer?.Dispose();
+                                hoverPlan = OpenerPlan.For((raw ?? showing.Recipe) with { Look = look }, music);
+                                hoverRenderer = new OpenerRenderer(hoverPlan, StillWidth, StillHeight, crew, fonts, stillPictures);
+                                hoverFor = (look, showing);
+                            }
+                            DrawHover(look, hoverRenderer!, hoverPlan!, clock.Elapsed.TotalSeconds - hoverStarted, still);
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -151,7 +197,34 @@ internal sealed class OpenerPreviewer : IDisposable
         finally
         {
             renderer?.Dispose();
+            hoverRenderer?.Dispose();
         }
+    }
+
+    private void DrawHover(string look, OpenerRenderer renderer, OpenerPlan plan, double seconds, LottieFrame still)
+    {
+        var position = seconds % plan.Seconds;
+        renderer.Render(plan.FrameAt(position), (long)(position * plan.Recipe.FrameRate), still);
+        var pixels = still.Pixels.AsSpan(0, StillWidth * StillHeight * 4).ToArray();
+        stillWaiting = true;
+        dispatcher.BeginInvoke(() =>
+        {
+            if (Stills.TryGetValue(look, out var bitmap)) bitmap.WritePixels(new Int32Rect(0, 0, StillWidth, StillHeight), pixels, StillWidth * 4, 0);
+            HoverFramesShown++;
+            stillWaiting = false;
+        }, DispatcherPriority.Render);
+    }
+
+    /// <summary>Puts a look's still back once the mouse has left its tile.</summary>
+    private void RestoreStill(string look)
+    {
+        byte[]? hero;
+        lock (heroes) heroes.TryGetValue(look, out hero);
+        if (hero is null) return;
+        dispatcher.BeginInvoke(() =>
+        {
+            if (Stills.TryGetValue(look, out var bitmap)) bitmap.WritePixels(new Int32Rect(0, 0, StillWidth, StillHeight), hero, StillWidth * 4, 0);
+        }, DispatcherPriority.Background);
     }
 
     private void Draw(OpenerRenderer renderer, OpenerPlan plan, LottieFrame target)
@@ -182,11 +255,12 @@ internal sealed class OpenerPreviewer : IDisposable
             using var renderer = new OpenerRenderer(variant, StillWidth, StillHeight, crew, fonts, pictures);
             renderer.Render(variant.FrameAt(variant.HeroSeconds), 0, still);
             drawn.Add((look.Id, [.. still.Pixels]));
+            lock (heroes) heroes[look.Id] = drawn[^1].Pixels;
         }
         dispatcher.BeginInvoke(() =>
         {
             foreach (var (look, pixels) in drawn)
-                Stills[look].WritePixels(new Int32Rect(0, 0, StillWidth, StillHeight), pixels, StillWidth * 4, 0);
+                if (look != hovered) Stills[look].WritePixels(new Int32Rect(0, 0, StillWidth, StillHeight), pixels, StillWidth * 4, 0);
             StillsShown++;
         }, DispatcherPriority.Background);
     }
