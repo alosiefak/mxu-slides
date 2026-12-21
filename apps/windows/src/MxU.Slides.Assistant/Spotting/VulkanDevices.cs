@@ -9,7 +9,7 @@ namespace MxU.Slides.Assistant.Spotting;
 /// A laptop like the church's has two: the processor's own (Intel UHD) and the real one (GTX 1650).
 /// whisper.cpp's Vulkan build takes the first it's given, which there is the Intel one, and on it
 /// Whisper is slower than on the processor (measured: 0.62 s of work a second of speech, against
-/// 0.49 on the processor and 0.16 on the GTX 1650). So the worker asks Vulkan for the list and
+/// 0.53 on the processor and 0.11 on the GTX 1650). So the worker asks Vulkan for the list and
 /// tells whisper.cpp to use a dedicated card when there is one
 /// (<c>GGML_VK_VISIBLE_DEVICES</c>, which counts in this order).
 /// </para>

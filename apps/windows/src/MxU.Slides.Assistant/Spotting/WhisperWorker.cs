@@ -70,7 +70,7 @@ public static class WhisperWorker
             // Fix of 2026-12-21: on the processor Whisper took 0.5 to 1 s of work for each second
             // of speech on the church laptop (an i5 with six cores, while the show ran too), so
             // references came late and sound was dropped. On its GTX 1650, through Vulkan, it takes
-            // about 0.16 (measured: docs/fixes/listen-freeze.md), and the processor is left to the
+            // about 0.11 (measured: docs/fixes/listen-freeze.md), and the processor is left to the
             // show. Only a dedicated card: on the Intel chip beside it Whisper is slower than on
             // the processor (VulkanDevices.cs).
             var card = gpu ? VulkanDevices.Best(VulkanDevices.List()) : null;
@@ -81,7 +81,7 @@ public static class WhisperWorker
             // Whisper.net tries the builds in this order and uses the first that loads.
             RuntimeOptions.RuntimeLibraryOrder = gpu ? [RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx] : [RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx];
             // Flash attention helps on the processor (measured in Phase 20) but on the card it is
-            // three times slower (0.36 s of work a second against 0.16 without it), so it is off there.
+            // three times slower (0.36 s of work a second against 0.11 without it), so it is off there.
             factory = WhisperFactory.FromPath(model, new WhisperFactoryOptions { UseGpu = gpu, GpuDevice = card?.Index ?? 0, UseFlashAttention = !gpu });
             processor = factory.CreateBuilder()
                 .WithLanguage("en")

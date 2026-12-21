@@ -43,6 +43,8 @@ public static partial class SpokenScripture
         Also("psalm", "PSA");
         Also("song of songs", "SOL");
         Also("revelations", "REV");
+        // Whisper's spelling of "Micah" in the long-sermon soak (2026-12-21).
+        Also("mecha", "MIC");
         // Longest first, so "song of solomon" is tried before a one-word name.
         return [.. names.OrderByDescending(n => n.Item1.Length)];
     }

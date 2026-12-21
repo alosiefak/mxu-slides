@@ -40,6 +40,7 @@ public sealed class SpottingTests
     [InlineData("Philippians 4-13 is not about winning a football match.", "Philippians 4:13")]
     [InlineData("Paul writes in Romans 8.28 that all things work together", "Romans 8:28")]
     [InlineData("Proverbs 3 5 says trust with all your heart", "Proverbs 3:5")]
+    [InlineData("and Mecha 6 verse 8 is the question", "Micah 6:8")]
     public void AReferenceSpokenOutrightIsFound(string heard, string expected)
     {
         Assert.Equal(expected, First(heard));
