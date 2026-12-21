@@ -251,7 +251,9 @@ internal sealed class StreamSetupWindow : Window
         var design = StreamRules.Design(theme, StreamKind.Song, StreamShape.LowerThird);
         var look = theme is not null && design is not null ? theme.ScopedToSlideId(design.Id) : theme;
         if (design is not null) slide.ThemeSlideName = design.Name;
-        return KeyFeeds.Apply(SlideSceneBuilder.Scene(slide, look, null), mode);
+        var keyed = KeyFeeds.Apply(SlideSceneBuilder.Scene(slide, look, null), mode);
+        // As the stream really draws it: over a chroma key, the words stand on a solid panel.
+        return mode is KeyFeedMode.Blue or KeyFeedMode.Green ? StreamTreatments.Solidify(keyed) : keyed;
     }
 
     private SceneView Picture(RenderScene scene) => new() { StaticScene = scene, PlaysVideo = false, Width = 196, Height = 110, Media = model.Media };

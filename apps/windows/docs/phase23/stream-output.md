@@ -53,6 +53,17 @@ Both are hidden in volunteer mode.
 | Prayer, blank slides | Camera only | full screen |
 | The church logo | Corner, on the stream only | (the Logo button) |
 
+**Solid panels over a chroma key.** A chroma key (blue or green) turns anything part-way between the
+key colour and the graphics, such as a design's soft dark band fading into the blue, into half-keyed,
+tinted mush over the camera. So on the stream, over blue or green, those soft bands are left out and
+the words stand on a solid near-black panel instead (`StreamTreatments.Solidify`). Things close
+together share one panel, padded so text edges and shadows land on the panel. The panel's edges sit on
+whole pixels and its corners are square, so every pixel is either pure key colour or solid graphics.
+Over black (a luma key) keeps the designs' own soft bands. The church logo keeps its own look.
+
+**Sermon points made with the Quote look** (Phase 22) as a lower third already are a lower third, so
+the stream shows them as made (on a solid panel), not through the style's Point design.
+
 Each kind also has a church choice: *As designed* (the default), *Plain* (white words on black,
 no background) or *Hidden* (the slide stays off the church screens; the background stays up, so the
 hall TV never goes black).
@@ -154,8 +165,13 @@ switches cameras**. If the ATEM can't be reached, the show carries on and the li
   strip's thumbnail and the real output show the rules.
 - A stream-only name strap and the song's lower third can overlap at the bottom of the stream. Move
   songs to the side (one tap) while a name strap is up.
-- Sermon points use the style's *Point (Lower Third)* design on the stream, not the Phase 22 Quote
-  lower third.
+- A sermon point that isn't a Quote lower-third card (a plain Point slide, or a full-screen Quote
+  card) uses the style's *Point (Lower Third)* design on the stream. Turning a full Quote card into
+  its lower-third twin would need a new kind of look.
+- The solid panel covers each text box as designed, not just the letters (the app's core can't
+  measure text), so a wide lyric box gives a wide bar. While words animate in or a slide dissolves,
+  edges can blend for a moment; a strap's wide soft shadow reaches a few pixels past its panel at
+  251–254 blue, which the ATEM keys out completely.
 
 ## For PORTING.md
 

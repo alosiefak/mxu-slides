@@ -136,6 +136,7 @@ public sealed partial class SelfTest
             Check("a song: the stream's top corners are exactly the key colour, pure blue (0, 0, 255)", b.CornersAre(0, 0, 255, topOnly: true));
             Check($"a song: the stream's words are drawn ({b.Count(new SceneRect(0, 0.6, 1, 0.4), IsWhite)} white pixels in the bottom part)", b.Count(new SceneRect(0, 0.6, 1, 0.4), IsWhite) > 400);
             Check("the strip's picture is the stream's", ReferenceEquals(model.StreamPlanNow, config.CurrentStreamPlan) && model.StreamPlanNow?.Shape == StreamShape.LowerThird);
+            CleanEdges(b, "a song's lower third");
 
             // A Bible reading: a side third on the stream.
             FireSlide(deck, 0);
@@ -146,6 +147,7 @@ public sealed partial class SelfTest
             Check("a Bible reading: the stream shows it as a side third", model.StreamPlanNow?.Shape == StreamShape.SideThird
                 && LyricFrame(streamScene, "For God") is { } side && streamScene is not null && (side.X > streamScene.CanvasSize.Width * 0.4 || side.Width < streamScene.CanvasSize.Width * 0.5));
             Check("a Bible reading: the left half (the camera side) is all pure blue", b.Count(new SceneRect(0, 0, 0.5, 1), p => p != (0, 0, 255)) == 0);
+            CleanEdges(b, "a Bible reading's side third");
 
             // An announcement: full screen on both, its own background covering the camera.
             FireSlide(deck, 1);
@@ -175,7 +177,7 @@ public sealed partial class SelfTest
             Check("a stream-only name strap is on the stream", Has(outputs.ShownScene(streamId), strap));
             Check("and never reaches the hall TV", !Has(outputs.ShownScene(hall.Id), strap));
             await KeyFeedFrame(outputs, hall.Id, hallSink, "165-stream-strap-hall");
-            await KeyFeedFrame(outputs, streamId, streamSink, "165-stream-strap-stream");
+            CleanEdges(await KeyFeedFrame(outputs, streamId, streamSink, "165-stream-strap-stream"), "a name strap over a song");
             Save(window, "165-stream-strap-operator");
             var hallBefore = outputs.ShownScene(hall.Id)?.AllItems.Select(i => i.Id).ToList() ?? [];
 
@@ -275,6 +277,37 @@ public sealed partial class SelfTest
             outputs.DeviceSinkFactory = factory;
             Check("removed, the stream leaves nothing behind", !model.IsStreamSetUp && model.Settings.Stream is null && !namePlate.Audience.Shows);
         }
+    }
+
+    /// <summary>
+    /// Over a chroma key, every pixel must be pure key colour or solid graphics: nothing part-way
+    /// between them, which the ATEM would half-key into tinted mush. Wherever the key colour meets
+    /// something else, that something must be the stream's solid panel (within a small tolerance),
+    /// never a fade, a soft edge or a shadow.
+    /// </summary>
+    private void CleanEdges(KeyFrame frame, string what)
+    {
+        var panel = StreamTreatments.PanelColor;
+        (int R, int G, int B) wanted = ((int)Math.Round(panel.Red * 255), (int)Math.Round(panel.Green * 255), (int)Math.Round(panel.Blue * 255));
+        // Within 7 levels (3%) of pure blue counts as the key colour: the ATEM keys that out completely.
+        // (A strap's wide soft shadow reaches a few pixels past its panel at 251-254 blue.)
+        bool IsKey(int x, int y) => frame.At(x, y) is { R: <= 4, G: <= 4, B: >= 248 };
+        var bad = 0;
+        var keyed = 0;
+        (int X, int Y, (byte R, byte G, byte B) P)? firstBad = null;
+        for (var y = 0; y < frame.Height; y++)
+            for (var x = 0; x < frame.Width; x++)
+            {
+                if (IsKey(x, y)) { keyed++; continue; }
+                var touchesKey = x > 0 && IsKey(x - 1, y) || x < frame.Width - 1 && IsKey(x + 1, y) || y > 0 && IsKey(x, y - 1) || y < frame.Height - 1 && IsKey(x, y + 1);
+                if (!touchesKey) continue;
+                var p = frame.At(x, y);
+                if (Math.Abs(p.R - wanted.R) <= 4 && Math.Abs(p.G - wanted.G) <= 4 && Math.Abs(p.B - wanted.B) <= 4) continue;
+                bad++;
+                firstBad ??= (x, y, p);
+            }
+        Check($"{what}: no pixel blends into the key colour ({bad} soft-edge pixels{(firstBad is { } f ? $", first at {f.X},{f.Y} = {f.P.R},{f.P.G},{f.P.B}" : "")})",
+            bad == 0 && keyed > frame.Width * frame.Height / 3);
     }
 
     private StreamStrip? FindStrip() => window.FindName("StreamStripView") as StreamStrip;

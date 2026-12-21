@@ -243,7 +243,7 @@ public class StreamOutputTests
         outputs.SetStreamPlan(stream.Id, Plan(new StreamNow { Slide = StreamKind.Song, LogoUp = true }));
         var onStream = On(outputs, stream, Program());
         Assert.Equal(new SceneColor(0, 0, 1), onStream.Background);
-        Assert.Equal(["s1-lyrics", "overlay-strap-bar", "overlay-corner-logo-1-logo"], Shown(onStream));
+        Assert.Equal(["s1-lyrics", "overlay-strap-bar", "overlay-corner-logo-1-logo"], Shown(onStream).Where(id => !id.StartsWith(StreamTreatments.PanelPrefix, StringComparison.Ordinal)));
         var inHall = On(outputs, hall, Program());
         Assert.Equal(["bg", "s1-backdrop", "s1-lyrics", "overlay-strap-bar"], Shown(inHall)); // the logo is the stream's
         Assert.Equal(KeyFeeds.Blue, KeyFeeds.Fill(KeyFeedMode.Blue));
@@ -308,6 +308,80 @@ public class StreamOutputTests
         Assert.Equal(plan.Stream.Look!.Key, outputs.StreamLookKey(stream.Id));
         Assert.Null(outputs.StreamLookKey(hall.Id));
         Assert.True(outputs.ActiveLooks.ContainsKey(plan.Stream.Look.Key));
+    }
+
+    [Fact]
+    public void OverAChromaKeyTheWordsStandOnSolidPanelsAndSoftBandsGo()
+    {
+        var canvas = Canvas;
+        var scene = new RenderScene(canvas);
+        var band = new RenderItem
+        {
+            Id = "look-band", Frame = new SceneRect(0, 540, 1920, 540),
+            Content = new ItemContent.Shape(new ShapeStyle(SceneShapeKind.Rect, new SceneFill.LinearGradient(90,
+                [new SceneGradientStop(new SceneColor(0, 0, 0, 0), 0), new SceneGradientStop(new SceneColor(0, 0, 0, 0.9), 1)]))),
+        };
+        scene.AddItem(band, LayerKind.Slide);
+        scene.AddItem(Shape("look-rule", new SceneRect(900, 805.5, 120, 2)), LayerKind.Slide);
+        scene.AddItem(Text("look-lyrics", new SceneRect(560.3, 850, 800, 140)), LayerKind.Slide);
+        scene.AddItem(new RenderItem { Id = "look-empty", Frame = new SceneRect(0, 0, 1920, 100), Content = new ItemContent.Text(new StyledText { String = " " }) }, LayerKind.Slide);
+        scene.AddItem(Text("overlay-strap-name", new SceneRect(150, 100, 600, 80)), LayerKind.Overlays);
+        scene.AddItem(Shape("overlay-corner-logo-1-logo", new SceneRect(1700, 40, 160, 160)), LayerKind.Overlays);
+        var solid = StreamTreatments.Solidify(AnimatedScene.From(scene));
+
+        var slide = solid[LayerKind.Slide].Items.Select(i => i.Render).ToList();
+        Assert.DoesNotContain(slide, i => i.Id == "look-band");          // the soft band is gone
+        var panel = Assert.Single(slide, i => i.Id.StartsWith(StreamTreatments.PanelPrefix, StringComparison.Ordinal));
+        Assert.Equal(panel, slide[0]);                                    // under the words
+        Assert.Equal(StreamTreatments.PanelColor, Assert.IsType<SceneFill.Solid>(Assert.IsType<ItemContent.Shape>(panel.Content).Style.Fill).Color);
+        Assert.Equal(1, StreamTreatments.PanelColor.Alpha);
+        foreach (var edge in new[] { panel.Frame.X, panel.Frame.Y, panel.Frame.Width, panel.Frame.Height })
+            Assert.Equal(Math.Round(edge), edge);                         // on whole pixels: its own edge doesn't blend
+        foreach (var inside in slide.Where(i => i.Id is "look-rule" or "look-lyrics"))
+            Assert.True(inside.Frame.X - panel.Frame.X >= 20 && panel.Frame.X + panel.Frame.Width - (inside.Frame.X + inside.Frame.Width) >= 20
+                && inside.Frame.Y - panel.Frame.Y >= 20 && panel.Frame.Y + panel.Frame.Height - (inside.Frame.Y + inside.Frame.Height) >= 20,
+                $"{inside.Id} sits well inside the panel");
+        Assert.True(panel.Frame.Y > 700);                                 // the empty box at the top got no panel
+
+        var overlays = solid[LayerKind.Overlays].Items.Select(i => i.Render).ToList();
+        Assert.Equal(StreamTreatments.PanelPrefix, overlays[0].Id[..StreamTreatments.PanelPrefix.Length]); // the strap has its own
+        Assert.Single(overlays, i => i.Id.StartsWith(StreamTreatments.PanelPrefix, StringComparison.Ordinal)); // the logo has none
+        Assert.Contains(AnimatedScene.From(scene)[LayerKind.Slide].Items, i => i.Id == "look-band"); // the original is untouched
+    }
+
+    [Fact]
+    public void OnlyAChromaKeyGetsPanelsAndAFullScreenSlidePassesThroughUntouched()
+    {
+        var (outputs, _, stream) = Screens();
+        var song = Plan(new StreamNow { Slide = StreamKind.Song });
+        outputs.SetStreamPlan(stream.Id, song);
+        Assert.Contains(On(outputs, stream, Program())[LayerKind.Slide].Items, i => i.Id.StartsWith(StreamTreatments.PanelPrefix, StringComparison.Ordinal));
+        outputs.SetKeyFeed(stream.Id, KeyFeedMode.Black);
+        Assert.DoesNotContain(On(outputs, stream, Program()).AllItems, i => i.Id.StartsWith(StreamTreatments.PanelPrefix, StringComparison.Ordinal));
+        outputs.SetKeyFeed(stream.Id, KeyFeedMode.Blue);
+        outputs.SetStreamPlan(stream.Id, Plan(new StreamNow { Slide = StreamKind.Announcement }));
+        Assert.DoesNotContain(On(outputs, stream, Program()).AllItems, i => i.Id.StartsWith(StreamTreatments.PanelPrefix, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AQuoteCardMadeAsALowerThirdGoesOnTheStreamAsMade()
+    {
+        var lower = new Slide
+        {
+            Id = "q", Name = "Quote: Grace is enough",
+            Objects =
+            [
+                new SlideObject { Id = "p", ObjectKind = SlideObjectKind.Shape, Name = Core.Sermon.QuoteCards.PlateName, Y = 680, Height = 400 },
+                new SlideObject { Id = "s", ObjectKind = SlideObjectKind.Text, Name = Core.Sermon.QuoteCards.StatementName, Text = "Grace is enough" },
+            ],
+        };
+        Assert.True(StreamRules.IsQuoteLowerThird(lower));
+        Assert.Equal(StreamKind.Words, StreamRules.Classify(lower, Deck()));
+        var plan = Plan(new StreamNow { Slide = StreamKind.Words, LiveSlide = lower });
+        Assert.Equal(StreamShape.LowerThird, plan.Shape);
+        Assert.Null(plan.Stream.Look);                                    // as made, not through the Point design
+        Assert.False(StreamRules.IsQuoteLowerThird(SlideWith("Point 2", Box("Statement", "Grace"))));
+        Assert.NotNull(Plan(new StreamNow { Slide = StreamKind.Words, LiveSlide = SlideWith("Point 2", Box("Statement", "Grace")) }).Stream.Look);
     }
 
     // MARK: The ATEM follows

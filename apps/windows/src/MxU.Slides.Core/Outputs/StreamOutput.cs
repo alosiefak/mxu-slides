@@ -1,3 +1,4 @@
+using MxU.Slides.Core.Sermon;
 using MxU.Slides.Core.Model;
 using MxU.Slides.Core.Scene;
 
@@ -222,6 +223,14 @@ public static class StreamRules
         return StreamKind.Announcement;
     }
 
+    /// <summary>
+    /// A sermon point or quote made with the Phase 22 Quote look as a lower third (Make Slides, Follow
+    /// the sermon): its plate sits across the bottom of the screen, so it is already a lower third.
+    /// </summary>
+    public static bool IsQuoteLowerThird(Slide? slide) =>
+        slide is not null && slide.Name?.StartsWith(QuoteCards.DesignName + ":", StringComparison.Ordinal) == true
+        && slide.Objects.Any(o => o.Name == QuoteCards.PlateName && o.Y >= 540);
+
     private static bool Is(string? name, string wanted) => string.Equals(name?.Trim(), wanted, StringComparison.OrdinalIgnoreCase);
 
     // MARK: Which design a shape uses
@@ -368,7 +377,9 @@ public static class StreamPlanner
 
         var streamHides = now.Overlays.Where(o => o.Audience == StreamAudience.Church).Select(o => OverlayPrefix(o.Id)).ToList();
         var streamOverlays = now.Overlays.Count(o => o.Audience != StreamAudience.Church);
-        var look = shape is StreamShape.LowerThird or StreamShape.SideThird && media is null && slide is { } kind
+        // A Phase 22 Quote card made as a lower third is already a lower third: it goes on the stream as made.
+        var quoteLower = shape == StreamShape.LowerThird && StreamRules.IsQuoteLowerThird(now.LiveSlide);
+        var look = shape is StreamShape.LowerThird or StreamShape.SideThird && media is null && slide is { } kind && !quoteLower
             && StreamRules.Design(style, kind, shape, now.LiveSlide) is { } design && style is not null
             ? new SlideThemeLook(style.Id, null, design.Id)
             : null;
