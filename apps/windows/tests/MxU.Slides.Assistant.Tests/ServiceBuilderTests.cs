@@ -203,6 +203,15 @@ public sealed class ServiceBuilderTests : IDisposable
 
     // MARK: Designing
 
+    [Fact]
+    public void TheWelcomeGetsAWelcomeCardAndItsCueSaysSo()
+    {
+        var welcome = Assert.Single(Designed().Rows, r => r.Moment == Moment.Welcome);
+        Assert.Equal(OpenerKind.Welcome, welcome.Opener!.Kind);
+        Assert.Equal("opener", welcome.Motion.Key);
+        Assert.StartsWith("Welcome card (10 s) first, then a title card", welcome.RoomSees);
+    }
+
     private static ServiceDesign Designed(MotionIndex? motion = null, BuilderChoices? choices = null) =>
         ServiceDesigner.Design(ProgrammeReader.Read(Programme, Library), new LibrarySnapshot(Library), motion ?? MotionIndex.Empty,
             choices ?? Choices() with { NoMotionFolder = motion is null });

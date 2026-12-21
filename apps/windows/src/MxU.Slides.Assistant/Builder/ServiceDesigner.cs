@@ -336,7 +336,8 @@ public static class ServiceDesigner
                 filler = "It loops until the next moment";
                 break;
             case "card":
-                sees = $"A title card: {row.Title}" + (row.Strap is { } c ? $", with {c.Name}'s name strap" : "") + (background.Length > 0 ? $"; {background}" : "");
+                sees = (row.Motion.Key == "opener" ? $"{row.Motion.Label} first, then a" : "A") + $" title card: {row.Title}"
+                    + (row.Strap is { } c ? $", with {c.Name}'s name strap" : "") + (background.Length > 0 ? $"; {background}" : "");
                 youDo = $"Double-click {name}";
                 filler = row.Moment == Moment.Offering ? "The offering card holds until the offering is done" : "The card holds while they speak";
                 break;
