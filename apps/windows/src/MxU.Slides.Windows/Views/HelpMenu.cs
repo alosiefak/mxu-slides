@@ -41,7 +41,27 @@ internal static class HelpMenu
         menu.Items.Add(EditorKit.Separator());
         menu.Items.Add(EditorKit.Command("Backups…", () => BackupWindow.Open(window, model)));
         menu.Items.Add(EditorKit.Command("Open the Log Folder", () => MainWindow.OpenFolder(AppPaths.LogDirectory)));
+        // Phase 21: updates (MainViewModel.Updates.cs), and which version this is.
+        menu.Items.Add(EditorKit.Separator());
+        menu.Items.Add(EditorKit.Command("Check for Updates…", () => _ = CheckForUpdates(window, model)));
+        if (MainViewModel.PreviousVersion() is { } previous)
+            menu.Items.Add(EditorKit.Command($"Go Back to the Previous Version ({previous})…", () => _ = GoBack(window, model, previous.ToString())));
+        menu.Items.Add(EditorKit.Command($"MxU Slides {MainViewModel.VersionText}", () => { }, enabled: false));
         EditorKit.Open(menu, under);
+    }
+
+    /// <summary>Help › Check for Updates…: a newer version shows the bar; otherwise a sentence says why not.</summary>
+    private static async Task CheckForUpdates(MainWindow window, MainViewModel model)
+    {
+        if (await model.CheckForUpdatesAsync(byHand: true) is { } said)
+            MessageBox.Show(window, said, "Check for Updates", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private static async Task GoBack(MainWindow window, MainViewModel model, string previous)
+    {
+        if (MessageBox.Show(window, $"Go back to MxU Slides {previous}?\n\nMxU Slides closes, puts {previous} back and starts it again. Your library isn't touched.",
+                "Go Back to the Previous Version", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (await model.GoBackAsync() is { } why) MessageBox.Show(window, why, "Go Back to the Previous Version", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     public static void ShowKeys(Window owner)

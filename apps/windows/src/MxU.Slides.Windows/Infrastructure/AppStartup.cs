@@ -65,6 +65,10 @@ internal static class AppStartup
         Audio.AudioDeviceList.WarmUp();
         if (selfTest) return; // the self-test makes its own backups and opens the guide itself
         model.StartAutomaticBackups();
+        // Phase 21: say "started OK" to a waiting updater, then look for new versions now and then (MainViewModel.Updates.cs).
+        model.CloseForUpdate = window.Close;
+        model.AfterUpdateStart(args);
+        model.StartUpdateChecks();
         if (OnboardingFlow.Needed(model.Library.Root, model.Library.IsNew))
             window.Dispatcher.BeginInvoke(() => OnboardingWindow.Open(window, model), DispatcherPriority.ApplicationIdle);
     }
