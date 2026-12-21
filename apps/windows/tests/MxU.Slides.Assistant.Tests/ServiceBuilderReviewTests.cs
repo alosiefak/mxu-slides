@@ -299,4 +299,15 @@ public sealed class ServiceBuilderReviewTests
         Assert.DoesNotContain("Tunde", ask, StringComparison.Ordinal);
         Assert.Contains("Sermon title opener", ask, StringComparison.Ordinal);
     }
+
+    // Found by the full self-test: a library presentation named like a moment doesn't turn the moment into a song.
+    [Fact]
+    public void AMomentNamedLikeALibraryPresentationStaysThatMoment()
+    {
+        Presentation[] library = [.. Library, Song("p-ann", "Announcements"), Song("p-ann2", "Announcements"), Song("p-off", "Offering")];
+        var lines = ProgrammeReader.Read("Announcements\nOffering\nCarol: Silent Night", library).Moments.ToList();
+        Assert.Equal([Moment.Announcements, Moment.Offering, Moment.Hymn], lines.Select(l => l.Moment));
+        Assert.Null(lines[0].SongTitle);
+        Assert.False(lines[0].Ambiguous);
+    }
 }

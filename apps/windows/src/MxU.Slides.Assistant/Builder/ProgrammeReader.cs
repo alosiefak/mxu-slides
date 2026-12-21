@@ -197,7 +197,10 @@ public static partial class ProgrammeReader
                     candidate = labelled.Groups[2].Value.Trim();
                 }
                 var sungSection = sectionMoment is { } s && Moments.IsSung(s);
-                if (asSong is { Kind: ServicePlanReader.Song } found && (found.Song is not null || found.Ambiguous))
+                // A line that is only a moment's name ("Announcements", "Offering") is that moment, even
+                // when the library has a presentation of that name.
+                var mayBeSong = moment == Moment.Other || Moments.IsSung(moment) || detail is not null;
+                if (mayBeSong && asSong is { Kind: ServicePlanReader.Song } found && (found.Song is not null || found.Ambiguous))
                 {
                     song = found.Song;
                     ambiguous = found.Ambiguous;
