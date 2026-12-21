@@ -719,3 +719,11 @@ The walkthroughs are [phase20/whisper.md](phase20/whisper.md), [phase21/updates.
 - **Windows-only:** `MxU.Slides.Assistant/Spotting/` Whisper parts; `Core/Updates/`, `release.ps1`, `publish.ps1 -Version`, the update bar and applier; `MxU.Slides.Assistant/Following/`, `Core/Sermon/QuoteCards.cs`, the Follow the sermon strip.
 - **Shared documents:** Quote cards are ordinary slides built from existing types (style runs, ranged steps), so a Mac can open them. Settings live in this PC's settings.json.
 - **Not verified:** Whisper and the follower only with Windows' synthetic voice; the updater never against a real GitHub release or the church's real install.
+
+### Phase 23: the stream output
+
+The walkthrough is [phase23/stream-output.md](phase23/stream-output.md); its "For PORTING.md" section lists every file. All Windows-only: the Mac has no stream output.
+
+- **Windows-only:** `Core/Outputs/StreamOutput.cs`, `OutputConfiguration.Stream.cs` (rules, plan, solid panels), the Blue key (`KeyFeedMode.Blue`), the ATEM `KeOn` state, the Stream strip, the wizard and the picture cards.
+- **Shared documents:** untouched. The setup is in this PC's settings.json (`stream`); the Church/Stream/Both chip is the `stream-audience` Windows extra.
+- **Not verified:** never on a real ATEM.

@@ -1570,6 +1570,20 @@ The walkthrough is [phase20/whisper.md](phase20/whisper.md).
 
 **Limits.** About 4–9 seconds from a spoken point to the flash. English only. Tried only with Windows' synthetic voice reading a made-up sermon, where all five points were caught in order and nothing flagged falsely. Try it on a recording of a real sermon before a Sunday. The walkthrough is [phase22/follow-sermon.md](phase22/follow-sermon.md).
 
+## 81. The stream output (21 December 2026)
+
+**Why.** The hall and the live stream want different pictures. In the hall a song fills the TV with its moving background; on the stream, people want to see the worship leader with the words along the bottom. So the laptop now makes a second picture just for the stream and sends it by HDMI to the ATEM, which lays it over the camera.
+
+**How the key works.** The stream screen draws the words over **pure blue** (0, 0, 255). The ATEM's chroma key makes that blue see-through, so only the words remain over the camera. Blue is the default because green may be in the church's logo or clothing; Green and Black (a luma key) are the other choices.
+
+**The rules** (`Core/Outputs/OutputConfiguration.Stream.cs`): each kind of item has a default place on the stream. Songs go at the bottom, Bible readings on the side, names and sermon points at the bottom, announcements and videos full screen (never keyed, or they'd be full of holes), prayer as camera only, and the logo in a corner. The church screens keep the full design unless someone picks Plain or Hidden. Volunteers change these with **picture cards** rather than settings.
+
+**Clean edges.** A chroma key turns anything half-way between the key colour and the graphics into blue-tinted mush over the camera. So over blue or green, the designs' soft bands are left out and the words stand on a **solid near-black panel**, with square corners on whole pixels (`StreamTreatments.Solidify`). Every pixel is either pure key colour or solid graphics, and a self-test check (`CleanEdges`) scans for any that aren't.
+
+**What volunteers see.** A small **Stream strip** under the live preview shows a thumbnail of the stream, **Stream graphics On/Off**, **Clear stream**, **Logo**, and one sentence saying what songs do. Every item gets a **Both / Church / Stream** chip, so a name strap can go on the stream only. The tech person runs a four-step **Set up the stream…** wizard once. If the ATEM is added under Production, the app can put the key on air when the stream has something to show. It never switches cameras. ON AIR lights only when the ATEM itself reports the key on air (its `KeOn` message).
+
+**Limits.** Never tried on a real ATEM: the key quality on blue and the `KeOn` byte layout are tested only against the simulator. Panels cover the whole text box, so a lyric bar is wider than its words. Edges can blend for a moment while words animate in. The walkthrough is [phase23/stream-output.md](phase23/stream-output.md).
+
 ## Things to try, to learn by doing
 
 1. **Add a section name.** Make "Spontaneous" a recognised label. In `Lyrics/Reflow.cs`, add it to the list of names just above `LabelPattern`, then add a test in `ReflowTests.cs` and run `dotnet test`.
@@ -1599,3 +1613,4 @@ The walkthrough is [phase20/whisper.md](phase20/whisper.md).
 25. **Change an opener choice.** In `Builder/OpenerChoices.cs`, give the offering the Cinematic look. Run the Assistant tests and see which test notices (section 77).
 26. **Teach the follower a phrase.** Open `tests/MxU.Slides.Assistant.Tests/FollowSermonTests.cs` and find the everyday sentences that must flag nothing. Add one a preacher at your church really says, and see whether it stays quiet. Then read the guards in `Following/PointMatcher.cs` (section 80).
 27. **Compare two versions.** In `tests/MxU.Slides.Core.Tests/Updates/UpdateLogicTests.cs`, find the version tests. Add a line checking that `2026.12.22.10` is newer than `2026.12.22.9`, and read `AppVersion` to see why text sorting would get it wrong (section 79).
+28. **Find the mush.** Open `tests/MxU.Slides.Core.Tests/Outputs/StreamOutputTests.cs` and find the test that checks panels are fully opaque. Change the panel's opacity in `StreamTreatments.Solidify` to 0.9, run the tests and see which one notices, then put it back (section 81).
