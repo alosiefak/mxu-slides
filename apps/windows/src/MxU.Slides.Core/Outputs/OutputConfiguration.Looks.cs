@@ -81,6 +81,7 @@ public sealed partial class OutputConfiguration
         // A preset can also give a look to a direct display (not a screen): keep those too.
         foreach (var (target, key) in routing)
             if (SwiftUuid.Parse(target) is null && looks.TryGetValue(key, out var look)) result[key] = look;
+        AddStreamLook(result);
         return result;
     }
 

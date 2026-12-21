@@ -51,7 +51,7 @@ public class KeyFeedTests
     {
         Assert.Null(KeyFeedMode.Off.Raw());
         foreach (var mode in Enum.GetValues<KeyFeedMode>()) Assert.Equal(mode, KeyFeeds.Parse(mode.Raw()));
-        Assert.Equal(KeyFeedMode.Off, KeyFeeds.Parse("blue"));
+        Assert.Equal(KeyFeedMode.Off, KeyFeeds.Parse("purple"));
         Assert.Equal(KeyFeedMode.Off, KeyFeeds.Parse(null));
     }
 

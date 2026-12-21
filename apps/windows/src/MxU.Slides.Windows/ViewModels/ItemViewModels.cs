@@ -95,6 +95,7 @@ public sealed partial class ServiceItemViewModel : ObservableObject
     public ServiceItemViewModel(ServiceItem item, int number, string? detail, bool missing)
     {
         Item = item;
+        Audience = new AudienceChip(item.Id);
         Number = number;
         Detail = detail;
         IsMissing = missing;
@@ -134,6 +135,31 @@ public sealed partial class ServiceItemViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsLive { get; set; }
+
+    /// <summary>Church / Stream / Both (Phase 23; shown once a stream output is set up).</summary>
+    public AudienceChip Audience { get; }
+}
+
+/// <summary>
+/// The small Church / Stream / Both chip on a service row, an overlay tile or a media tile (Phase 23,
+/// MainViewModel.Stream.cs). Both is today's behaviour; it only shows once a stream output is set up.
+/// </summary>
+public sealed partial class AudienceChip(string id) : ObservableObject
+{
+    /// <summary>The service item's, overlay's or media item's id: what the choice is saved against.</summary>
+    public string Id { get; } = id;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Label), nameof(IsSpecial))]
+    public partial Core.Outputs.StreamAudience Value { get; set; }
+
+    [ObservableProperty]
+    public partial bool Shows { get; set; }
+
+    public string Label => Core.Outputs.StreamRules.Name(Value);
+
+    /// <summary>Church or Stream: drawn in a colour, so a row that isn't on both stands out.</summary>
+    public bool IsSpecial => Value != Core.Outputs.StreamAudience.Both;
 }
 
 /// <summary>A media item in the media bin.</summary>
@@ -148,6 +174,11 @@ public sealed partial class MediaTileViewModel : ObservableObject
     public MediaItem Item { get; }
     public RenderScene Preview { get; }
     public string Name => Item.Name;
+
+    /// <summary>Church / Stream / Both (Phase 23).</summary>
+    public AudienceChip Audience => audience ??= new(Item.Id);
+    private AudienceChip? audience;
+
     public bool IsVideo => Item.MediaKind == MediaKind.Video;
     public string Kind => IsVideo ? (Item.Classification == MediaClassification.Background ? "Loop" : "Video") : "Image";
 

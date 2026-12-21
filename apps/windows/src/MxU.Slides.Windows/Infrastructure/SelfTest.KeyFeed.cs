@@ -129,7 +129,7 @@ public sealed partial class SelfTest
             await Delay(500);
             screens.ScreenList.SelectedIndex = config.Screens.ToList().FindIndex(s => s.Id == green.Id);
             await Delay(300);
-            Check("the Screens window offers Off, Over black and Over green", screens.KeyFeedCombo.Items.Count == 3 && screens.KeyFeedCombo.SelectedIndex == 0);
+            Check("the Screens window offers Off, Over black, Over green and Over blue", screens.KeyFeedCombo.Items.Count == 4 && screens.KeyFeedCombo.SelectedIndex == 0);
             screens.KeyFeedCombo.SelectedIndex = 2;
             await Delay(600);
             Check("choosing Over green makes the screen a green key feed", config.KeyFeed(green.Id) == KeyFeedMode.Green);

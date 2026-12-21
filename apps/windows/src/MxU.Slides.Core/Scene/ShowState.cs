@@ -56,6 +56,9 @@ public sealed partial class ShowState
     public IReadOnlyDictionary<LayerKind, CueMedia> LiveMedia => liveMedia;
     public IReadOnlyList<Overlay> LiveOverlays => liveOverlays;
 
+    /// <summary>Whether the media on a layer was fired by itself (a tile, a row), not brought in as a slide's background.</summary>
+    public bool FiredByItself(LayerKind layer) => directMediaFires.Contains(layer) && liveMedia.ContainsKey(layer);
+
     /// <summary>Raised after any change, so outputs can re-render.</summary>
     public event Action? Changed;
 

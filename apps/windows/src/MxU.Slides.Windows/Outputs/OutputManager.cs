@@ -198,6 +198,25 @@ public sealed class OutputManager
                 yield return new Target(slice.ScreenId, slice.View);
         foreach (var preview in previews.Values.Where(p => screens.Contains(p.ScreenId)))
             yield return new Target(preview.ScreenId, preview.View);
+        foreach (var (screen, view) in watchers)
+            if (screen() is { } id && screens.Contains(id))
+                yield return new Target(id, view);
+    }
+
+    private readonly List<(Func<Guid?> Screen, SceneView View)> watchers = [];
+
+    /// <summary>
+    /// A small view on the laptop that shows what one screen shows, transitions and all (the Stream
+    /// strip's thumbnail, Phase 23). <paramref name="screen"/> is asked each time, so the view follows
+    /// the screen when the setup changes. Stop watching with <paramref name="on"/> false.
+    /// </summary>
+    public void Watch(SceneView view, Func<Guid?> screen, bool on)
+    {
+        watchers.RemoveAll(w => ReferenceEquals(w.View, view));
+        if (!on) return;
+        watchers.Add((screen, view));
+        view.Letterbox = screen() is { } id ? Backdrop(id) : Brushes.Black;
+        view.Present(screen() is { } shown && !IsOff(shown) ? SceneFor(shown) : null, SceneTransition.Cut);
     }
 
     /// <summary>
@@ -213,7 +232,8 @@ public sealed class OutputManager
             OutputFeedKind.SyncTest => AnimatedScene.From(OutputConfiguration.SyncTestScene(feed.CanvasSize!.Value)),
             // Each confidence screen shows its own stage layout (ConfidenceMonitorController on the Mac).
             OutputFeedKind.Confidence => stageScreens.TryGetValue(screenId, out var own) ? own : stage,
-            _ => (feed.SlideThemeKey is { } look && looks.TryGetValue(look, out var variant) ? variant : audience) is { } program
+            // The stream screen's rules can give it a look of their own for this slide (Phase 23).
+            _ => ((Config.StreamLookKey(screenId) ?? feed.SlideThemeKey) is { } look && looks.TryGetValue(look, out var variant) ? variant : audience) is { } program
                 ? Config.KeyedProgram(feed, program, key => looks.GetValueOrDefault(key))
                 : null,
         };
@@ -326,6 +346,8 @@ public sealed class OutputManager
         }
         foreach (var preview in previews.Values)
             preview.Background = preview.View.Letterbox = Backdrop(preview.ScreenId);
+        foreach (var (screen, view) in watchers)
+            if (screen() is { } watched) view.Letterbox = Backdrop(watched);
         var changed = new HashSet<Guid>();
         var looksChanged = false;
         foreach (var screen in Config.Screens)

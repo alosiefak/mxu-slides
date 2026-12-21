@@ -1,6 +1,7 @@
 <UserControl x:Class="MxU.Slides.Windows.Views.Volunteer.VolunteerView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:s="clr-namespace:MxU.Slides.Windows.Views.Stream"
              xmlns:vm="clr-namespace:MxU.Slides.Windows.ViewModels"
              xmlns:r="clr-namespace:MxU.Slides.Windows.Rendering"
              xmlns:v="clr-namespace:MxU.Slides.Windows.Views"
@@ -290,6 +291,8 @@
                             </Grid>
                             <!-- Preview first: what waits to be shown, and Take (Views/Operator/CuePanel.cs). -->
                             <v:CuePanel x:Name="CueBox" Margin="0,10,0,0" />
+                            <!-- The Stream strip, once a stream output is set up (Views/Stream/StreamStrip.cs, Phase 23). -->
+                            <s:StreamStrip Margin="0,10,0,0" />
                             <v:LiveShowControls Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>

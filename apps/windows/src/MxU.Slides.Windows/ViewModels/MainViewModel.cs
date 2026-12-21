@@ -41,6 +41,7 @@ public sealed partial class MainViewModel : ObservableObject
         InitializeStage();
         InitializeShowFlow();
         InitializeCornerLogo();
+        InitializeStream();
 
         if (App.RecoveredFromCrash)
             Notice = "MxU Slides closed unexpectedly last time. Your library is safe and your service has been reopened.";

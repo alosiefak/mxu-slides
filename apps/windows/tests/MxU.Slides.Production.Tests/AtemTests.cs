@@ -76,6 +76,9 @@ public class AtemPacketTests
         state.Apply("PrgI", [0, 0, 0, 2]);
         state.Apply("MPrp", [0, 5, 1, 0, 0, 0, 0, 0]);   // recorded, but with no name
         state.Apply("XYZW", [1, 2, 3]);
+        state.Apply("KeOn", [0, 0, 1]);
+        Assert.True(state.UpstreamKeyOnAir(0, 0));
+        Assert.Null(state.UpstreamKeyOnAir(0, 1));
         Assert.Equal(new AtemInput(2, "Pulpit", "PULP"), Assert.Single(state.Inputs));
         Assert.Equal("ATEM Mini Pro", state.ProductName);
         Assert.Equal("Walk", state.Macros[3]);
@@ -115,6 +118,23 @@ public class AtemSwitcherTests
         // Everything the switcher numbered (its state and its pings) was acked, in the session it gave.
         await Wait.Until(() => simulator.Unacknowledged == 0, what: "every packet to be acked");
         Assert.Equal(0, simulator.WrongSession);
+    }
+
+    [Fact]
+    public async Task TheUpstreamKeysOnAirStateComesBackFromTheSwitcher()
+    {
+        // Phase 23: the Stream strip's red ON AIR shows only what the switcher itself reports ("KeOn").
+        using var simulator = new AtemSimulator("Pulpit", "Laptop");
+        using var atem = Switcher(simulator.Port);
+        atem.Start();
+        await Wait.Until(() => atem.Status.IsOnline, what: "the ATEM to connect");
+        Assert.Null(atem.State.UpstreamKeyOnAir(0, 0));
+        Assert.True(await atem.UpstreamKey(1, 1, true));
+        await Wait.Until(() => atem.State.UpstreamKeyOnAir(0, 0) == true, what: "the key to be reported on air");
+        Assert.True(await atem.UpstreamKey(1, 1, false));
+        await Wait.Until(() => atem.State.UpstreamKeyOnAir(0, 0) == false, what: "the key to be reported off air");
+        Assert.Equal(["CKOn", "CKOn"], simulator.Commands.Select(c => c.Name));
+        Assert.DoesNotContain(simulator.Commands, c => c.Name is "CPgI" or "DCut" or "DAut"); // never a camera change
     }
 
     [Fact]
