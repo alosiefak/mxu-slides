@@ -660,16 +660,19 @@ public sealed partial class OpenerRenderer : IDisposable
     }
 
     /// <summary>
-    /// The words to wrap, with a short number kept with the word after it, so "2 Corinthians" or
-    /// "6 pm" is never split across two lines.
+    /// The words to wrap, with a short number kept with the word after it and a chapter and verse
+    /// with the word before it, so "2 Corinthians 9:7" or "6 pm" is never split across two lines.
     /// </summary>
-    private static IEnumerable<string> KeepTogether(string[] words)
+    private static List<string> KeepTogether(string[] words)
     {
+        var pieces = new List<string>();
         for (var i = 0; i < words.Length; i++)
         {
-            if (i + 1 < words.Length && words[i].Length <= 2 && words[i].All(char.IsAsciiDigit)) yield return words[i] + " " + words[++i];
-            else yield return words[i];
+            var word = i + 1 < words.Length && words[i].Length <= 2 && words[i].All(char.IsAsciiDigit) ? words[i] + " " + words[++i] : words[i];
+            if (pieces.Count > 0 && word.Length > 2 && char.IsAsciiDigit(word[0]) && word.Contains(':') && !word.Contains(' ')) pieces[^1] += " " + word;
+            else pieces.Add(word);
         }
+        return pieces;
     }
 
     /// <summary>A line's width with <paramref name="tracking"/> ems added between its letters (not after the last).</summary>

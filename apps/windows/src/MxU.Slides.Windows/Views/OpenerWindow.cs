@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -315,7 +316,7 @@ internal sealed class OpenerWindow : Window
                 case OpenerKind.Event:
                     form.Children.Add(EditorKit.Section("WORDS", top: 0));
                     form.Children.Add(TextRow("Title", recipe.Title, "The event", (r, text) => r with { Title = text }));
-                    form.Children.Add(EditorKit.Row("Date", DateRow(recipe.EventDate), 76));
+                    form.Children.Add(DateRow(recipe.EventDate));
                     form.Children.Add(TextRow("Time", recipe.EventTime, "6:30 pm", (r, text) => r with { EventTime = text }));
                     form.Children.Add(TextRow("Place", recipe.Place, "Where", (r, text) => r with { Place = text }));
                     form.Children.Add(TextRow("Details", recipe.Details, "A line or two about it", (r, text) => r with { Details = text }, lines: 3));
@@ -380,11 +381,26 @@ internal sealed class OpenerWindow : Window
         SliderRow("Seconds", OpenerRecipe.MinCardSeconds, OpenerRecipe.MaxCardSeconds, 1, recipe.Seconds, v => $"{v:0} s", (r, v) => r with { Seconds = v });
 
     /// <summary>An event's date, for its chip; cleared, there's no chip.</summary>
-    private DatePicker DateRow(DateOnly? date)
+    /// <summary>
+    /// The event's day, typed ("24 Dec", "24/12/2026", "Thursday 24 December"): a plain text box like the others,
+    /// so it matches the dark window. Words that aren't a date (or none) mean no date chip; the line below says which day it read.
+    /// </summary>
+    private StackPanel DateRow(DateOnly? date)
     {
-        var picker = new DatePicker { SelectedDate = date?.ToDateTime(TimeOnly.MinValue), ToolTip = "The day, shown on a date chip. Clear it for no chip." };
-        picker.SelectedDateChanged += (_, _) => Change(r => r with { EventDate = picker.SelectedDate is { } day ? DateOnly.FromDateTime(day) : null });
-        return picker;
+        var box = new TextBox { Text = date?.ToString("d MMMM yyyy", CultureInfo.CurrentCulture) ?? "", Tag = "24 December", ToolTip = "The day, shown on a date chip. Leave it blank for no chip.", VerticalContentAlignment = VerticalAlignment.Center };
+        var read = EditorKit.Muted(Reading(date), 11);
+        box.TextChanged += (_, _) =>
+        {
+            var day = DateChip.ParseDay(box.Text, DateOnly.FromDateTime(DateTime.Today), CultureInfo.CurrentCulture);
+            read.Text = box.Text.Trim().Length > 0 && day is null ? "Not a date I can read: no date chip." : Reading(day);
+            Change(r => r with { EventDate = day });
+        };
+        var panel = new StackPanel();
+        panel.Children.Add(EditorKit.Row("Date", box, 76));
+        panel.Children.Add(read);
+        return panel;
+
+        static string Reading(DateOnly? day) => day is { } d ? $"Shown as {DateChip.For(d).Top} {DateChip.For(d).Big} {DateChip.For(d).Bottom}." : "No date chip.";
     }
 
     private static OpenerRecipe WithCard(OpenerRecipe recipe, int index, Func<AnnouncementCard, AnnouncementCard> change)

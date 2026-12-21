@@ -54,4 +54,30 @@ public sealed record DateChip(string Top, string Big, string Bottom)
                 time.Groups[3].Value.ToUpperInvariant());
         return null;
     }
+
+    /// <summary>
+    /// A day typed the way people write it ("24 Dec", "Thursday 24th December 2026", "24/12/2026",
+    /// "2026-12-24"), in <paramref name="culture"/> or in English. A day with no year is the next
+    /// one to come (<paramref name="today"/> counts). Null when it isn't a day.
+    /// </summary>
+    public static DateOnly? ParseDay(string text, DateOnly today, CultureInfo? culture = null)
+    {
+        text = Regex.Replace(text.Trim(), @"(?<=\d)(st|nd|rd|th)\b", "", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"^(mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+", "", RegexOptions.IgnoreCase);
+        if (text.Length == 0) return null;
+        CultureInfo[] cultures = culture is null ? [CultureInfo.InvariantCulture] : [culture, CultureInfo.InvariantCulture];
+        string[] withYear = ["d MMMM yyyy", "d MMM yyyy", "d/M/yyyy", "d/M/yy", "d-M-yyyy", "yyyy-M-d", "MMMM d yyyy", "MMM d yyyy", "MMMM d, yyyy", "MMM d, yyyy"];
+        string[] noYear = ["d MMMM", "d MMM", "d/M", "MMMM d", "MMM d"];
+        foreach (var c in cultures)
+            if (DateTime.TryParseExact(text, withYear, c, DateTimeStyles.AllowWhiteSpaces, out var full)) return DateOnly.FromDateTime(full);
+        foreach (var c in cultures)
+            // Read against a leap year, so "29 Feb" is a day too.
+            if (DateTime.TryParseExact(text + " 2000", [.. noYear.Select(f => f + " yyyy")], c, DateTimeStyles.AllowWhiteSpaces, out var day))
+            {
+                var (month, date) = (day.Month, day.Day);
+                for (var year = today.Year; year <= today.Year + 8; year++)
+                    if (date <= DateTime.DaysInMonth(year, month) && new DateOnly(year, month, date) >= today) return new DateOnly(year, month, date);
+            }
+        return null;
+    }
 }

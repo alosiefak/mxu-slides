@@ -44,7 +44,7 @@ New palettes for them and the seasons: **Carnival**, **Christmas Gold**, **Easte
 - **Welcome**: the church's name, a big **Welcome** (a new `Hero` role, half as big again as a title) and the service's title, 6–20 s.
 - **Sermon title**: series, title, speaker and scripture, with a stronger camera move. Series artwork, if given, fills the screen behind, pushing in slowly under a darkening `Scrim` so the words read.
 - **Event**: a date chip, the time and place, a line of details; a photo fills half the screen edge to edge (`OpenerLayout.Split`). A logo stays a panel.
-- **Offering**: a giving card held while the offering is taken. It *loops*, so its words are fully in from the first frame to the last; a QR code or logo sits whole on a white tile (`OpenerLayout.Giving`), drawn pixel-sharp so a phone can read it from the back.
+- **Offering**: a giving card (a chapter and verse such as "2 Corinthians 9:7" is never split across lines) held while the offering is taken. It *loops*, so its words are fully in from the first frame to the last; a QR code or logo sits whole on a white tile (`OpenerLayout.Giving`), drawn pixel-sharp so a phone can read it from the back.
 
 Announcement loops now choose a layout per card: a photo gets the split, words with a date get a chip.
 
@@ -78,7 +78,7 @@ Speaker Strap, Sermon Point, Announcement Card, Offering and Welcome. Each is a 
 
 ## The window
 
-**Make an opener…** has the four new kinds along the top, each with its form (a date picker for an event), and a **Start and end** picker under the background (disabled for loops).
+**Make an opener…** has the four new kinds along the top, each with its form (an event's date is typed, "24 Dec" or "24/12/2026", and the line under it says which day it read: `DateChip.ParseDay`), and a **Start and end** picker under the background (disabled for loops).
 
 ## For the Service builder
 

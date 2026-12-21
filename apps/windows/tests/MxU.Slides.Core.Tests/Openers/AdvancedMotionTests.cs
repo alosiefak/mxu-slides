@@ -173,6 +173,26 @@ public sealed class AdvancedMotionTests : IDisposable
     [Fact]
     public void AKnownDayMakesItsChip() => Assert.Equal(new DateChip("THU", "24", "DEC"), DateChip.For(new DateOnly(2026, 12, 24)));
 
+    [Theory]
+    [InlineData("24 December 2026", "2026-12-24")]
+    [InlineData("Thursday 24th Dec 2026", "2026-12-24")]
+    [InlineData("2026-12-24", "2026-12-24")]
+    [InlineData("24/12/2026", "2026-12-24")]
+    [InlineData("December 24, 2026", "2026-12-24")]
+    [InlineData("24 Dec", "2026-12-24")]
+    [InlineData("21 December", "2026-12-21")]
+    [InlineData("20 Dec", "2027-12-20")]
+    [InlineData("29 Feb", "2028-02-29")]
+    public void ADayTypedIsThatDay(string text, string expected) =>
+        Assert.Equal(DateOnly.Parse(expected, System.Globalization.CultureInfo.InvariantCulture),
+            DateChip.ParseDay(text, new DateOnly(2026, 12, 21), System.Globalization.CultureInfo.GetCultureInfo("en-GB")));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("soon")]
+    [InlineData("32 December")]
+    public void NotADayIsNoDay(string text) => Assert.Null(DateChip.ParseDay(text, new DateOnly(2026, 12, 21)));
+
     // MARK: The new kinds
 
     [Fact]
