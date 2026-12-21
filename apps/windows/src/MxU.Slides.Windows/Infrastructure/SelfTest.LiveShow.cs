@@ -262,7 +262,8 @@ public sealed partial class SelfTest
             bible.Layout = ScriptureLayout.FullScreen;
             bible.VersesPerSlide = 0;
             await Type(panel, "John 3:16-17");
-            var show = Descendants<Button>(panel).First(b => b.Content as string is { } text && text.StartsWith("Show", StringComparison.Ordinal));
+            // By name: the spotter card above holds other "Show…" buttons (Follow the sermon's "Show it").
+            var show = Descendants<Button>(panel).First(b => b.Name == "BibleShow");
             Check("the Bible window's Show, Clear and ◀ ▶ act on the press",
                 Descendants<Button>(panel).Count(b => b.ClickMode == ClickMode.Press) >= 4 && show.ClickMode == ClickMode.Press);
 
