@@ -26,6 +26,15 @@ public enum TextAnimator
 
     /// <summary>A soft-edged wipe uncovers the line from left to right; nothing moves.</summary>
     Wipe,
+
+    /// <summary>Phase 25: light uncovers the line from left to right through a wide, feathered edge, the letters sharpening as it passes.</summary>
+    Reveal,
+
+    /// <summary>Phase 25: a thin line traces each letter's outline, then the letters fill in. <see cref="UnitState.Reveal"/> is how far the tracing has got.</summary>
+    Trace,
+
+    /// <summary>Phase 25: each piece shoots in from alternate sides inside its own slot and locks, like a shutter.</summary>
+    Shutter,
 }
 
 /// <summary>What counts as one piece of a line.</summary>
@@ -130,6 +139,20 @@ public static class KineticText
                 opacity = 1;
                 reveal = Easing.Smooth(p);
                 break;
+            case TextAnimator.Reveal:
+                opacity = 1;
+                reveal = Easing.Bezier(p, 0.45, 0, 0.2, 1);
+                blur = (1 - Easing.OutCubic(p)) * 0.04;
+                break;
+            case TextAnimator.Trace:
+                // The first 60 % traces the outlines; the fill comes up over the last half, overlapping a little.
+                reveal = Easing.Bezier(Easing.Clamp01(p / 0.6), 0.4, 0, 0.3, 1);
+                opacity = Easing.Smooth((p - 0.5) / 0.5);
+                break;
+            case TextAnimator.Shutter:
+                opacity = Easing.Clamp01(p * 6);
+                x = (index % 2 == 0 ? -1 : 1) * (1 - Easing.OutExpo(p)) * 1.4;
+                break;
             default:
                 opacity = Easing.OutCubic(p);
                 break;
@@ -152,6 +175,12 @@ public static class KineticText
                     break;
                 case TextAnimator.Slide:
                     x += gone * 0.5;
+                    break;
+                case TextAnimator.Shutter:
+                    x += (index % 2 == 0 ? 1 : -1) * gone * 0.8;
+                    break;
+                case TextAnimator.Reveal:
+                    blur += gone * 0.12;
                     break;
             }
         }

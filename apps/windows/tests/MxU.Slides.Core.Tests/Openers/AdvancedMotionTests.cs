@@ -424,7 +424,8 @@ public sealed class AdvancedMotionTests : IDisposable
     [Fact]
     public void EveryLookHasItsOwnMotionAndTheTwoNewOnesAreThere()
     {
-        Assert.Equal(["clean", "bold", "serif", "broadcast", "minimal", "cinematic", "vibrant"], OpenerLooks.All.Select(l => l.Id));
+        // The first seven never move (recipes and the window's order depend on them); Phase 25's come after.
+        Assert.Equal(["clean", "bold", "serif", "broadcast", "minimal", "cinematic", "vibrant"], OpenerLooks.All.Take(7).Select(l => l.Id));
         Assert.Equal(OpenerLooks.All.Count, OpenerLooks.All.Select(l => l.Style).Distinct().Count());
         Assert.All(OpenerLooks.All, l => Assert.NotEqual(TextAnimator.None, l.Style.Title));
         Assert.True(OpenerLooks.Find("cinematic")!.Style is { Letterbox: true, Grain: true, Sweep: true } && OpenerLooks.Find("cinematic")!.Style.Push > 0);

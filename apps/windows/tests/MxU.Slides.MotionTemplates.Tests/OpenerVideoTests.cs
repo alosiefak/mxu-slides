@@ -95,6 +95,8 @@ public sealed class OpenerVideoTests : IDisposable
         return [.. target.Pixels];
     }
 
+    private static int Lit(byte[] bgra) => Enumerable.Range(0, bgra.Length / 4).Count(i => bgra[i * 4 + 2] > 200 && bgra[i * 4 + 1] > 160);
+
     private static int Bright(byte[] bgra) => Enumerable.Range(0, bgra.Length / 4).Count(i => bgra[i * 4] > 200 && bgra[i * 4 + 1] > 200 && bgra[i * 4 + 2] > 200);
 
     /// <summary>The brightest colour value in a picture (its alpha is always 255, so that's left out).</summary>
@@ -235,7 +237,8 @@ public sealed class OpenerVideoTests : IDisposable
     public void EveryLookDrawsItsWordsInItsOwnWay()
     {
         var pictures = OpenerLooks.All.Select(look => Draw(OpenerPlan.For(OpenerRecipe.For(OpenerKind.Bumper) with { Look = look.Id, Background = "smoke", Palette = "Midnight" }), 120)).ToList();
-        Assert.All(pictures, p => Assert.True(Bright(p) > 40, $"{Bright(p)} white pixels"));
+        // White words, or (Phase 25's Royal) gold ones.
+        Assert.All(pictures, p => Assert.True(Lit(p) > 40, $"{Lit(p)} white or gold pixels"));
         for (var i = 0; i < pictures.Count; i++)
             for (var j = i + 1; j < pictures.Count; j++)
                 Assert.NotEqual(pictures[i], pictures[j]);

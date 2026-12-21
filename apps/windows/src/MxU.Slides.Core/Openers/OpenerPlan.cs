@@ -82,7 +82,8 @@ public sealed class OpenerPlan
         OpenerKind.Bumper => Seconds / 2,
         OpenerKind.Countdown => Math.Min(3, Recipe.Seconds / 2),
         OpenerKind.Montage => openCard > 0 ? openCard * 0.55 : Shots.Count > 0 ? (Shots[0].Start + Shots[0].End) / 2 : Seconds / 2,
-        OpenerKind.Welcome or OpenerKind.SermonTitle or OpenerKind.Event => Math.Min(Seconds * 0.5, 5),
+        // Phase 25: never before a slow look's title has landed (Constellation's stars gather first), nor once it's leaving.
+        OpenerKind.Welcome or OpenerKind.SermonTitle or OpenerKind.Event => Math.Min(Math.Max(Math.Min(Seconds * 0.5, 5), TitleLands + 0.4), Seconds - 1.8),
         OpenerKind.Offering => 0.5,
         _ => Recipe.CardSeconds * 0.4,
     };
@@ -277,8 +278,40 @@ public sealed class OpenerPlan
             Letterbox = letterbox,
             Black = black,
             Flash = flash,
+            Stage = Stage(t, phase),
         };
     }
+
+    /// <summary>
+    /// The look's set piece at <paramref name="t"/> (Phase 25): it comes in over the first 2.4
+    /// seconds and goes out with the words, a little ahead of the fade. A loop's piece is simply
+    /// there, moving only with the background's phase; a montage's photos fill the screen, so it has none.
+    /// </summary>
+    private OpenerStage? Stage(double t, double phase)
+    {
+        var scene = Look.Style.Scene;
+        if (scene == TitleScene.None || Recipe.Kind == OpenerKind.Montage) return null;
+        if (Recipe.Loops) return new OpenerStage(scene, 1, 0, t, phase, 1e9);
+        var leave = Recipe.Kind == OpenerKind.Countdown && HasWelcome(Recipe) ? Seconds : Seconds - 1.75;
+        return new OpenerStage(scene, Easing.Clamp01((t - 0.1) / 2.4), Easing.Clamp01((t - leave) / 1.4), t, phase, t - TitleLands);
+    }
+
+    /// <summary>
+    /// When the title (or the clock) has visibly landed, in seconds from the start: most of the way
+    /// through its own move (the springs have done their travel by then, and only settle after).
+    /// A celebration's confetti bursts at this moment.
+    /// </summary>
+    public double TitleLands => Recipe.Kind switch
+    {
+        OpenerKind.Welcome or OpenerKind.Event => 0.5 + Delay + 1.8 * 0.62,
+        OpenerKind.SermonTitle => 0.6 + Delay + 2.0 * 0.62,
+        OpenerKind.Bumper => 0.5 + Delay + 1.2 * 0.6,
+        OpenerKind.Countdown => 0.3 + 0.6,
+        _ => 0,
+    };
+
+    /// <summary>How much later than usual this look's words begin (its set piece goes first).</summary>
+    private double Delay => Look.Style.Delay;
 
     /// <summary>Rises smoothly from 0 at <paramref name="from"/> to 1 at <paramref name="peak"/>, then falls back to 0 at <paramref name="to"/>.</summary>
     private static double Bump(double t, double from, double peak, double to) =>
@@ -314,8 +347,8 @@ public sealed class OpenerPlan
         lines.Add((OpenerRole.Hero, string.IsNullOrWhiteSpace(Recipe.Title) ? "Welcome" : Recipe.Title.Trim()));
         if (!string.IsNullOrWhiteSpace(Recipe.Subtitle)) lines.Add((OpenerRole.Subtitle, Recipe.Subtitle.Trim()));
         var exit = (t - (Seconds - 1.6)) / 1.1;
-        var (sweep, glow) = Light(t - 2.4, exit);
-        return new OpenerFrame(phase, true, [], [Card(lines, Recipe.Picture, (t - 0.5) / 1.8, exit, sweep: sweep, glow: glow)], EndsFade(t));
+        var (sweep, glow) = Light(t - 2.4 - Delay, exit);
+        return new OpenerFrame(phase, true, [], [Card(lines, Recipe.Picture, (t - 0.5 - Delay) / 1.8, exit, sweep: sweep, glow: glow)], EndsFade(t));
     }
 
     private OpenerFrame SermonTitle(double t, double phase)
@@ -326,8 +359,8 @@ public sealed class OpenerPlan
         if (!string.IsNullOrWhiteSpace(Recipe.Speaker)) lines.Add((OpenerRole.Subtitle, Recipe.Speaker.Trim()));
         if (!string.IsNullOrWhiteSpace(Recipe.Reference)) lines.Add((OpenerRole.Kicker, Recipe.Reference.Trim()));
         var exit = (t - (Seconds - 1.6)) / 1.1;
-        var (sweep, glow) = Light(t - 2.6, exit);
-        var card = Card(lines, null, (t - 0.6) / 2.0, exit, sweep: sweep, glow: glow);
+        var (sweep, glow) = Light(t - 2.6 - Delay, exit);
+        var card = Card(lines, null, (t - 0.6 - Delay) / 2.0, exit, sweep: sweep, glow: glow);
         // The series artwork, if any, fills the screen behind the words, pushing in slowly and darkened so they read.
         if (Recipe.Picture is { } art)
             return new OpenerFrame(phase, false, [new OpenerShot(art, 1, 1.04 + 0.06 * t / Seconds, 0, 0, t)], [card], EndsFade(t), Scrim: 0.55);
@@ -342,9 +375,9 @@ public sealed class OpenerPlan
         if (when.Length > 0) lines.Add((OpenerRole.Subtitle, when));
         if (!string.IsNullOrWhiteSpace(Recipe.Details)) lines.Add((OpenerRole.Body, Recipe.Details.Trim()));
         var exit = (t - (Seconds - 1.6)) / 1.1;
-        var (sweep, glow) = Light(t - 2.4, exit);
+        var (sweep, glow) = Light(t - 2.4 - Delay, exit);
         var chip = Recipe.EventDate is { } date ? DateChip.For(date) : null;
-        var card = Card(lines, Recipe.Picture, (t - 0.5) / 1.8, exit, beside: true, layout: Recipe.Picture is null ? OpenerLayout.Stack : OpenerLayout.Split,
+        var card = Card(lines, Recipe.Picture, (t - 0.5 - Delay) / 1.8, exit, beside: true, layout: Recipe.Picture is null ? OpenerLayout.Stack : OpenerLayout.Split,
             chip: chip, sweep: sweep, glow: glow);
         return new OpenerFrame(phase, true, [], [card], EndsFade(t));
     }
@@ -373,8 +406,8 @@ public sealed class OpenerPlan
     private OpenerFrame Bumper(double t, double phase)
     {
         var exit = (t - (Seconds - 1.7)) / 1.0;
-        var (sweep, glow) = Light(t - 1.9, exit);
-        var card = Card(TitleLines(Recipe.Title, Recipe.Subtitle), Recipe.Picture, (t - 0.5) / 1.2, exit, sweep: sweep, glow: glow);
+        var (sweep, glow) = Light(t - 1.9 - Delay, exit);
+        var card = Card(TitleLines(Recipe.Title, Recipe.Subtitle), Recipe.Picture, (t - 0.5 - Delay) / 1.2, exit, sweep: sweep, glow: glow);
         return new OpenerFrame(phase, true, [], [card], EndsFade(t));
     }
 

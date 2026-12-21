@@ -84,6 +84,7 @@ public sealed record OpenerShot(string Path, double Opacity, double Zoom, double
 /// a darkening over the pictures so words read on a photo; <paramref name="Letterbox"/>, how far
 /// the cinema bars have come in (0–1); and <paramref name="Flash"/>, soft white light on top (0–1).
 /// </para>
+/// <para>Phase 25 adds the look's set piece, <paramref name="Stage"/> (null for a look without one).</para>
 /// </summary>
 public sealed record OpenerFrame(double BackgroundPhase, bool ShowBackground, IReadOnlyList<OpenerShot> Shots, IReadOnlyList<OpenerCard> Cards, double Black,
-    OpenerCamera? Camera = null, IReadOnlyList<Particle>? Particles = null, double Scrim = 0, double Letterbox = 0, double Flash = 0);
+    OpenerCamera? Camera = null, IReadOnlyList<Particle>? Particles = null, double Scrim = 0, double Letterbox = 0, double Flash = 0, OpenerStage? Stage = null);
