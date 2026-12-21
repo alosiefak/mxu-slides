@@ -47,4 +47,17 @@
     <Resource Include="Assets\AppIcon256.png" />
   </ItemGroup>
 
+  <!-- Phase 20: whisper.cpp's four DLLs (from Whisper.net.Runtime) stay beside the .exe, in
+       runtimes\win-x64, where Whisper.net looks for them. Inside the single-file .exe it can't find
+       them (checked: Whisper then falls back to Windows' recognizer). The other platforms' copies
+       are left out of the release. -->
+  <Target Name="WhisperBesideTheExe" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(RuntimeIdentifier)' != ''">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+          Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').EndsWith('whisper.dll')) And !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Contains('$(RuntimeIdentifier)'))" />
+      <ResolvedFileToPublish Update="@(ResolvedFileToPublish)" ExcludeFromSingleFile="true"
+          Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').EndsWith('whisper.dll'))" />
+    </ItemGroup>
+  </Target>
+
 </Project>

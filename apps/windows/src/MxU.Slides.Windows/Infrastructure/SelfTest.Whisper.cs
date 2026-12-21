@@ -110,10 +110,7 @@ public sealed partial class SelfTest
         Check("with no model file Whisper is greyed, and says why",
             whisper is { IsEnabled: false } && whisper.ToolTip?.ToString()?.Contains("no Whisper model", StringComparison.Ordinal) == true
             && strip.EnginePicker.ToolTip?.ToString()?.Contains("can't be used", StringComparison.Ordinal) == true);
-        strip.EnginePicker.IsDropDownOpen = true;
-        await Delay(400);
         Save(panel, "wh-1-whisper-greyed-without-a-model");
-        strip.EnginePicker.IsDropDownOpen = false;
         panel.Close();
 
         var settings = new SettingsWindow(model, model.Outputs!) { Owner = window };
@@ -127,6 +124,7 @@ public sealed partial class SelfTest
             speech.State.Text.Contains("can't be used", StringComparison.Ordinal)
             && Descendants<Button>(speech).Any(b => b.Content as string == "Browse…")
             && Descendants<TextBox>(speech).Any(t => t.Text.EndsWith(SpeechEngines.DefaultModelFile, StringComparison.Ordinal)));
+        Save(settings, "wh-4-settings-whisper-model");
         Check("Whisper's English-only limit (no Yoruba) is said in Settings",
             Descendants<TextBlock>(speech).Any(t => t.Text.Contains("Yoruba", StringComparison.Ordinal)));
         settings.Close();
@@ -188,6 +186,8 @@ public sealed partial class SelfTest
         new Random(3).NextBytes(bytes.AsSpan(4, 4096));
         await File.WriteAllBytesAsync(broken, bytes);
         model.SetWhisperModel(broken);
+        model.Spots.Clear(); // so a spot below is the Windows recognizer's own
+        model.Scripture.Query = "";
         var (panel, _) = await OpenSpotter(windows);
         var sound = await File.ReadAllBytesAsync(wav);
         await model.StartSpotterAsync(feed => new WavAtSpeakingSpeed(sound, feed));

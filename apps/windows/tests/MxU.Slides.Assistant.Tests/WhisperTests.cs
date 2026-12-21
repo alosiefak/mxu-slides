@@ -153,6 +153,15 @@ public sealed class WhisperTests
     [InlineData("Turn to John 3:16.", "Turn to John 3:16.")]
     public void WhispersLabelsAndPromptEchoesAreTakenOut(string heard, string expected) => Assert.Equal(expected, WhisperText.Clean(heard));
 
+    // The ways Whisper really wrote references on this PC: all read by the same parser as Windows' words.
+    [Theory]
+    [InlineData("Turn with me to John 3, 16.", "John 3:16")]
+    [InlineData("We will read John chapter 3 verse 16.", "John 3:16")]
+    [InlineData("Then Habakkuk chapter 2, verse 4, and Romans 8, 28.", "Habakkuk 2:4")]
+    [InlineData("Open to John 3:16.", "John 3:16")]
+    public void WhispersWayOfWritingAReferenceIsRead(string heard, string expected) =>
+        Assert.Equal(expected, SpokenScripture.Find(heard, Kjv).FirstOrDefault()?.Reference.Display);
+
     [Fact]
     public void ThePromptNamesEveryBook()
     {

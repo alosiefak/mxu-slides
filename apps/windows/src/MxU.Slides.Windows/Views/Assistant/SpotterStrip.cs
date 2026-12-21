@@ -23,7 +23,8 @@ public sealed class SpotterStrip : UserControl
     private readonly MainViewModel model;
     private readonly ToggleButton listen = new() { Content = "Listen for scripture", Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 8, 0) };
     private readonly TextBlock status = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly TextBlock cpu = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 11, Margin = new Thickness(10, 0, 0, 0) };
+    // On its own line under the switches (Phase 20): with the engine picker and Whisper's pace it no longer fits beside them.
+    private readonly TextBlock cpu = new() { FontSize = 11, Margin = new Thickness(0, 5, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock heard = new() { FontSize = 11, Margin = new Thickness(0, 5, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly WrapPanel spots = new() { Margin = new Thickness(0, 6, 0, 0) };
     private readonly Border card;
@@ -51,11 +52,10 @@ public sealed class SpotterStrip : UserControl
         channelHolder.Content = ChannelPicker();
         DockPanel.SetDock(channelHolder, Dock.Left);
         top.Children.Add(channelHolder);
-        DockPanel.SetDock(cpu, Dock.Right);
-        top.Children.Add(cpu);
         top.Children.Add(status);
         var panel = new StackPanel();
         panel.Children.Add(top);
+        panel.Children.Add(cpu);
         panel.Children.Add(note);
         panel.Children.Add(heard);
         panel.Children.Add(spots);
@@ -192,6 +192,7 @@ public sealed class SpotterStrip : UserControl
         // Whisper uses several cores on purpose, so for it the warning is falling behind, not the share.
         var strained = model.SpotterEngine == SpeechEngine.Whisper ? model.SpotterPace > 0.8 || model.SpotterDropped > 0 : model.SpotterCpu > 60;
         cpu.Foreground = EditorKit.Res<Brush>(strained ? "Warn" : "FaintText");
+        cpu.Visibility = cpu.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         spots.Children.Clear();
         var list = model.Spots;
