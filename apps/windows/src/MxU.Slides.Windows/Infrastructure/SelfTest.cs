@@ -290,6 +290,7 @@ public sealed partial class SelfTest(MainWindow window, MainViewModel model, str
             await Section("Bibles", BiblesCheck);
             await Section("BigLibrary", BigLibraryCheck);
             await Section("LiveShow", LiveShowCheck);
+            await Section("ServiceBuilder", ServiceBuilderCheck);
         }
         catch (Exception ex)
         {

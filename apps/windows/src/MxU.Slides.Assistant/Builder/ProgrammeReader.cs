@@ -110,6 +110,14 @@ public static partial class ProgrammeReader
             var detail = LabelAndDetail(rest, moment);
             var reference = ScriptureReference.Matches(rest).Select(m => PassageReference.Parse(m.Text)).FirstOrDefault(r => r is not null);
             if (reference is not null && moment is Moment.Other) moment = Moment.Reading;
+            // A header's list ends at a line that isn't in the list (not indented, no bullet) and is a moment of another kind.
+            var listed = raw[i].Length > 0 && (char.IsWhiteSpace(raw[i][0]) || "-•*–·>".Contains(line[0], StringComparison.Ordinal));
+            if (section is not null && !listed && moment != Moment.Other && sectionMoment is { } open
+                && moment != open && !(Moments.IsSung(moment) && Moments.IsSung(open)))
+            {
+                section = null;
+                sectionMoment = null;
+            }
 
             // Hymns by number, then songs by title (the Assistant's reader, one line at a time).
             int? hymn = HymnNumber().Match(rest) is { Success: true } h ? int.Parse(h.Groups[1].Value, CultureInfo.InvariantCulture) : null;

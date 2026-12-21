@@ -366,27 +366,33 @@ public static class ServiceDesigner
 
     private static bool IsCard(DesignRow row) => row.Content.Key is "card" or "notes" || row.Content.Kind == "reading";
 
-    // The part of the service a row is in: the programme's own header, or (when the programme has
-    // none) a header the builder gives each family of moments. A prayer or a hymn on its own joins the part it's in.
+    // The part of the service a row is in: the programme's own header, or a header the builder gives
+    // each family of moments. A row after a programme's header that is of the same family (worship
+    // under "SONGS OF PRAISE") stays under it; a reading after the praise list gets "The Word".
+    // A prayer or a hymn on its own joins the part it's in.
     private static string? SectionOf(Moment moment, ProgrammeLine? line, bool walkOut, bool headed, string? previous)
     {
+        _ = headed;
         if ((moment is Moment.WalkIn or Moment.Countdown or Moment.Opener && line is null) || moment == Moment.Countdown)
             return walkOut ? "After the service" : "Before the service";
         if (line?.Section is { } own) return own;
-        if (headed) return previous;
-        return moment switch
-        {
-            Moment.Welcome or Moment.OpeningPrayer => "Welcome",
-            Moment.Praise or Moment.Worship or Moment.SpecialItem => "Praise & Worship",
-            Moment.Reading or Moment.Sermon => "The Word",
-            Moment.Offering or Moment.Testimony => "Thanksgiving & Offering",
-            Moment.Announcements or Moment.Notices => "Notices",
-            Moment.Communion => "Communion",
-            Moment.Closing => "Closing",
-            Moment.Hymn => previous is null or "Before the service" ? "Praise & Worship" : previous,
-            _ => previous is null or "Before the service" ? "Welcome" : previous,
-        };
+        var family = Family(moment, previous);
+        if (previous is not null && (family == previous || Family(Moments.Classify(previous), null) == family)) return previous;
+        return family;
     }
+
+    private static string? Family(Moment moment, string? previous) => moment switch
+    {
+        Moment.Welcome or Moment.OpeningPrayer => "Welcome",
+        Moment.Praise or Moment.Worship or Moment.SpecialItem => "Praise & Worship",
+        Moment.Reading or Moment.Sermon => "The Word",
+        Moment.Offering or Moment.Testimony => "Thanksgiving & Offering",
+        Moment.Announcements or Moment.Notices => "Notices",
+        Moment.Communion => "Communion",
+        Moment.Closing => "Closing",
+        Moment.Hymn => previous is null or "Before the service" ? "Praise & Worship" : previous,
+        _ => previous is null or "Before the service" ? "Welcome" : previous,
+    };
 
     private static string Clean(string text) => text.Length <= 80 ? text : text[..80];
 

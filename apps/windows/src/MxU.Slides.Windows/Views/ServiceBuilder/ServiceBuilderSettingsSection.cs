@@ -61,6 +61,7 @@ public sealed class ServiceBuilderSettingsSection : UserControl
             settings.Save();
             return settings.ServiceBuilderStart;
         }, width: 70);
+        start.HorizontalAlignment = HorizontalAlignment.Left;
         body.Children.Add(EditorKit.Row("Services start at", start, 130));
         body.Children.Add(EditorKit.Row("Doors open", EditorKit.NumberBox(settings.ServiceBuilderDoorsOpen, value =>
         {
@@ -104,9 +105,14 @@ public sealed class ServiceBuilderSettingsSection : UserControl
         }
         count.Text = "Reading the folder…";
         var index = await model.MotionLibraryAsync(rescan);
-        int Of(MotionKind kind) => index.OfKind(kind).Count();
+        string Of(string name, params MotionKind[] kinds)
+        {
+            var n = kinds.Sum(k => index.OfKind(k).Count());
+            return $"{n} {name}{(n == 1 ? "" : "s")}";
+        }
         count.Text = index.Files.Count == 0
             ? "No videos or pictures were found in that folder."
-            : $"{Of(MotionKind.Countdown)} countdowns · {Of(MotionKind.MiniMovie)} mini-movies · {Of(MotionKind.Background)} backgrounds · {Of(MotionKind.Overlay)} overlays · {Of(MotionKind.Still) + Of(MotionKind.Title)} stills";
+            : string.Join(" · ", Of("countdown", MotionKind.Countdown), Of("mini-movie", MotionKind.MiniMovie), Of("background", MotionKind.Background),
+                Of("overlay", MotionKind.Overlay), Of("still", MotionKind.Still, MotionKind.Title));
     }
 }

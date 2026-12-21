@@ -28,10 +28,10 @@ public sealed class ServiceBuilderWindow : Window
     private static ServiceBuilderWindow? open;
 
     private readonly MainViewModel model;
-    private readonly TabControl tabs = new();
-    private readonly TabItem programmeTab = new() { Header = "1  Programme" };
-    private readonly TabItem reviewTab = new() { Header = "2  Review" };
-    private readonly TabItem cueTab = new() { Header = "3  Cue sheet" };
+    private readonly Steps tabs = new();
+    private readonly Step programmeTab = new("1  Programme");
+    private readonly Step reviewTab = new("2  Review");
+    private readonly Step cueTab = new("3  Cue sheet");
 
     private readonly TextBox programmeBox = Paper(220);
     private readonly TextBox namesBox = Paper(64);
@@ -70,9 +70,10 @@ public sealed class ServiceBuilderWindow : Window
         programmeTab.Content = Scroll(ProgrammePage());
         reviewTab.Content = ReviewPage();
         cueTab.Content = Scroll(CuePage());
-        tabs.Items.Add(programmeTab);
-        tabs.Items.Add(reviewTab);
-        tabs.Items.Add(cueTab);
+        tabs.Add(programmeTab);
+        tabs.Add(reviewTab);
+        tabs.Add(cueTab);
+        tabs.SelectedItem = programmeTab;
         reviewTab.IsEnabled = false;
         cueTab.IsEnabled = false;
         Content = new Border { Padding = new Thickness(16), Child = tabs };
@@ -293,7 +294,7 @@ public sealed class ServiceBuilderWindow : Window
         return page;
     }
 
-    private static readonly double[] Widths = [52, 190, 220, 190, 190, 150, 0];
+    private static readonly double[] Widths = [46, 170, 200, 175, 175, 120, 0];
 
     private static Grid TableRow(bool head = false)
     {
@@ -304,14 +305,18 @@ public sealed class ServiceBuilderWindow : Window
 
     private static void Put(Grid grid, int column, UIElement element)
     {
-        if (element is FrameworkElement fe) fe.Margin = new Thickness(0, 2, 8, 2);
+        if (element is FrameworkElement fe)
+        {
+            fe.Margin = new Thickness(0, 2, 8, 2);
+            fe.VerticalAlignment = VerticalAlignment.Top;
+        }
         Grid.SetColumn(element, column);
         grid.Children.Add(element);
     }
 
     private static TextBlock Cell(string text, bool strong = false, string brush = "Text") => new()
     {
-        Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
+        Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 12, VerticalAlignment = VerticalAlignment.Top,
         FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal, Foreground = EditorKit.Res<Brush>(brush),
     };
 
@@ -566,7 +571,7 @@ public sealed class ServiceBuilderWindow : Window
             Put(grid, 1, Cell($"{row.Title}\n{row.RoomSees}"));
             Put(grid, 2, Cell(row.YouDo));
             Put(grid, 3, Cell(row.Filler, brush: "MutedText"));
-            Put(grid, 4, Cell(row.Cue + (row.StageMessage is { } stage ? $"\nStage: {stage}" : ""), brush: "MutedText"));
+            Put(grid, 4, Cell(string.Join("\n", CueSheet.NotesOf(row)) + (row.StageMessage is { } stage ? $"\nStage: {stage}" : ""), brush: "MutedText"));
             cueRows.Children.Add(new Border { Child = grid, BorderBrush = EditorKit.Res<Brush>("Border"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 3, 0, 3) });
         }
         cueRows.Children.Add(EditorKit.Section("Rehearsal checklist"));
@@ -619,5 +624,50 @@ public sealed class ServiceBuilderWindow : Window
         doc.Blocks.Add(new Paragraph(new Run("Rehearsal checklist")) { FontSize = 14, FontWeight = FontWeights.SemiBold, BreakPageBefore = true });
         foreach (var item in CueSheet.Checklist(design, built?.Making ?? [])) doc.Blocks.Add(new Paragraph(new Run($"☐  {item}")) { Margin = new Thickness(0, 2, 0, 2) });
         return doc;
+    }
+
+    // MARK: The three steps
+
+    /// <summary>One step of the window: its button in the step bar and its page.</summary>
+    private sealed class Step(string header)
+    {
+        public Button Button { get; } = new() { Content = header, Margin = new Thickness(0, 0, 6, 0), Padding = new Thickness(14, 5, 14, 5) };
+        public UIElement? Content { get; set; }
+        public bool IsEnabled { get => Button.IsEnabled; set => Button.IsEnabled = value; }
+    }
+
+    /// <summary>The step bar and the page under it (the app's own buttons, so it's dark like the rest).</summary>
+    private sealed class Steps : DockPanel
+    {
+        private readonly StackPanel bar = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+        private readonly ContentControl host = new();
+        private readonly List<Step> steps = [];
+        private Step? selected;
+
+        public Steps()
+        {
+            SetDock(bar, Dock.Top);
+            Children.Add(bar);
+            Children.Add(host);
+        }
+
+        public void Add(Step step)
+        {
+            steps.Add(step);
+            step.Button.Click += (_, _) => SelectedItem = step;
+            bar.Children.Add(step.Button);
+        }
+
+        public Step? SelectedItem
+        {
+            get => selected;
+            set
+            {
+                selected = value;
+                host.Content = value?.Content;
+                foreach (var step in steps)
+                    step.Button.Style = ReferenceEquals(step, value) ? EditorKit.Res<Style>("AccentButton") : (Style)Application.Current.FindResource(typeof(Button));
+            }
+        }
     }
 }

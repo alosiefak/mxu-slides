@@ -57,12 +57,7 @@ public static class CueSheet
         foreach (var row in design.Rows)
         {
             if (row.Section is { } section) html.Append(CultureInfo.InvariantCulture, $"<tr class=\"section\"><td colspan=\"5\">{E(section)}</td></tr>");
-            var notes = new List<string>();
-            if (row.Strap is { } strap) notes.Add($"Name strap: {E(strap.Name)} · {E(strap.Role)}");
-            notes.Add($"Transition: {E(row.Transition)}");
-            if (row.Background.Key is not ("keep" or "none")) notes.Add($"Background: {E(row.Background.Label)}");
-            if (row.Overlay is { } overlay) notes.Add($"Light overlay: {E(overlay.Label)} (Screen)");
-            if (row.Line?.Raw is { } raw && raw != row.Title) notes.Add($"Programme: “{E(raw)}”");
+            var notes = NotesOf(row).Select(E).ToList();
             var stage = row.StageMessage is { } message ? $"<div class=\"stage\">Stage: {E(message)}</div>" : "";
             var sees = row.NeedsLyrics ? $"<span class=\"missing\">Needs lyrics</span> · {E(row.RoomSees)}" : E(row.RoomSees);
             html.Append(CultureInfo.InvariantCulture,
@@ -77,6 +72,18 @@ public static class CueSheet
     }
 
     /// <summary>The checklist's lines: what to try once before the service.</summary>
+    /// <summary>The Notes column for a row: name strap, transition, background, light overlay, the programme's own words.</summary>
+    public static IReadOnlyList<string> NotesOf(DesignRow row)
+    {
+        var notes = new List<string>();
+        if (row.Strap is { } strap) notes.Add($"Name strap: {strap.Name} · {strap.Role}");
+        notes.Add($"Transition: {row.Transition}");
+        if (row.Background.Key is not ("keep" or "none")) notes.Add($"Background: {row.Background.Label}");
+        if (row.Overlay is { } overlay) notes.Add($"Light overlay: {overlay.Label} (Screen)");
+        if (row.Line?.Raw is { } raw && raw != row.Title) notes.Add($"Programme: “{raw}”");
+        return notes;
+    }
+
     public static IReadOnlyList<string> Checklist(ServiceDesign design, IReadOnlyList<string> making)
     {
         var first = design.Rows.FirstOrDefault();

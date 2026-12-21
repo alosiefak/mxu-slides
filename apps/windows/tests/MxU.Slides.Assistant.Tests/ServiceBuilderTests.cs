@@ -243,7 +243,9 @@ public sealed class ServiceBuilderTests : IDisposable
         Assert.Equal(new NameStrap("Pastor Grace", "Preacher"), sermon.Strap);
         Assert.Equal("card", design.Rows.Single(r => r.Moment == Moment.Offering).Content.Key);
         Assert.All(design.Rows.Where(r => r.Content.Key == "card" || r.Content.Kind == "reading"), r => Assert.Equal(1, FourRules.Presses(r)));
-        Assert.All(design.Rows, r => Assert.False(string.IsNullOrWhiteSpace(r.YouDo)));
+        Assert.All(design.Rows, r => Assert.False(string.IsNullOrWhiteSpace(r.YouDo), r.Title));
+        Assert.All(design.Rows, r => Assert.False(string.IsNullOrWhiteSpace(r.Cue), r.Title));
+        Assert.True(design.Rows.Select(r => r.Section).OfType<string>().Distinct().Count() >= 5, string.Join(", ", design.Rows.Select(r => r.Section)));
     }
 
     [Fact]
