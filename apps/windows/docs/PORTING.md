@@ -711,3 +711,11 @@ The walkthroughs are [phase19/service-builder.md](phase19/service-builder.md) an
 - **Windows-only:** `MxU.Slides.Assistant/Builder/` (the reader, designer, opener choices, four rules, build plan, cue sheet, AI step); `Core/Openers/` `Easing.cs`, `KineticText.cs`, `OpenerCamera.cs`, `Particles.cs`, `DateChip.cs`, `OpenerStyle.cs`; `OpenerRenderer.Motion.cs`; `StarterMotionTemplates.More.cs`; the builder's window, settings section and view-model part.
 - **Shared documents:** only existing fields are written (Service, ServiceItem, Presentation, Overlay, MediaItem, slide actions). The new opener kinds, transitions and `NoDateChip` live in the opener recipe, a Windows extra.
 - **Not verified:** never run on the church's real motion subscription; Design with AI has only met the stand-in server.
+
+### Phases 20–22: Whisper, updates from inside the app, Follow the sermon
+
+The walkthroughs are [phase20/whisper.md](phase20/whisper.md), [phase21/updates.md](phase21/updates.md) and [phase22/follow-sermon.md](phase22/follow-sermon.md). All three are Windows-only: the Mac has no Whisper engine, no in-app updater for this port and no sermon follower, so nothing was ported line by line and there is nothing to port back.
+
+- **Windows-only:** `MxU.Slides.Assistant/Spotting/` Whisper parts; `Core/Updates/`, `release.ps1`, `publish.ps1 -Version`, the update bar and applier; `MxU.Slides.Assistant/Following/`, `Core/Sermon/QuoteCards.cs`, the Follow the sermon strip.
+- **Shared documents:** Quote cards are ordinary slides built from existing types (style runs, ranged steps), so a Mac can open them. Settings live in this PC's settings.json.
+- **Not verified:** Whisper and the follower only with Windows' synthetic voice; the updater never against a real GitHub release or the church's real install.

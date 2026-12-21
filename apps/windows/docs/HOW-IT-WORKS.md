@@ -1539,6 +1539,37 @@ microphone and the hall's echo before relying on it. Windows stays the default u
 
 The walkthrough is [phase20/whisper.md](phase20/whisper.md).
 
+## 79. Updates from inside the app (21 December 2026)
+
+**Why.** The app changes quickly, and the church laptop shouldn't need someone with a terminal each time. So the app now finds new versions, downloads them and installs them itself. A person always says "go", and never during a service.
+
+**What you see.** When a new version is out, a slim bar appears at the top: *Update available · What's new · Update now · Later*. **Help › Check for Updates…** checks at once. After an update, **Help › Go Back to the Previous Version** undoes it. **Settings › About** shows the version and the "check automatically" box.
+
+**Where versions come from.** Releases on the church's fork on GitHub, tagged `win-v<version>` (for example `win-v2026.12.22.1`). Each has the zip and a small `update.json` giving the version, the zip's exact size, its SHA-256 fingerprint and a few lines of "what's new". The lead makes a release on the laptop with `scripts/release.ps1`. It refuses unless the code is clean and pushed, runs the unit tests, publishes with the version stamped in (`publish.ps1 -Version`), writes `update.json`, and only creates the release when given `-Publish`.
+
+**Safe by design** (`src/MxU.Slides.Core/Updates/`, unit tested without WPF):
+- *Never mid-service* (`UpdateRules`): Update now is refused while anything is on an output or a recording or stream runs. On Sunday 06:00–14:00 it asks first.
+- *Only the real file* (`ReleaseFeed`, `UpdateClient`): HTTPS from github.com and *.githubusercontent.com only, every redirect checked by hand, and the zip's size and fingerprint checked before anything is touched. A wrong one is deleted.
+- *Library first*: a `.mxubackup` is made before the download.
+- *The swap* (`UpdateApplier`, `UpdateRun`): the app copies itself to the Updates folder and starts that copy with `--apply-update`, then closes normally. The copy waits for it to close, renames the install to `MxU Slides.previous`, moves the new one in, and carries across anything the old install had that the new one doesn't, such as Whisper's `Models` folder.
+- *Rollback*: if the new version doesn't write its "started OK" marker within 90 seconds, or crashes, the old one is put back and restarted, and it says so.
+
+**Limits.** Only the copy installed by `install.ps1` updates itself; one run from a Desktop folder shows the bar but sends you to the release page. The first in-app update needs one manual install of a version that has the updater. It has not yet been tried against a real GitHub release. The walkthrough is [phase21/updates.md](phase21/updates.md).
+
+## 80. Follow the sermon and the Quote look (21 December 2026)
+
+**What.** Whisper (section 78) now hears the preacher well, so the app can follow the sermon. When the preacher reaches one of the points in their notes, that point's slide flashes amber and waits in **Next up**: "Point 2 heard · Enter shows it". The operator presses Enter. Without notes, it listens for the phrases preachers use to mark a point ("my first point", "secondly", "write this down", "say it with me") and offers the next sentence as a draft card with Use, Edit, Distil and Dismiss.
+
+**The three rules hold** (section 57). It never shows a point by itself unless the experimental **Show by itself when sure** box is ticked, and even then only on a strong match, never twice in 20 seconds, and never over a video, song or Bible passage (`Following/AutoShow.cs`). Recognising a point uses no AI and no internet. It uses the same listener as Listen for scripture, so there is never a second microphone stream.
+
+**How a point is recognised** (`MxU.Slides.Assistant/Following/`). `SermonWords` tidies words (lower case, light stemming, "honour" meets Whisper's "honor", numbers like "secondly"). `PointMatcher` scores every point not yet shown against the last 30 seconds of speech: 70% from its key words (a word only one point uses counts more), 30% from how many come in the same order (a *longest common subsequence*). "Point two" said aloud offers point two at once. Guards keep everyday talk out: at least three key words, a score of 0.6, and a clear lead over the next point. The score is written to the log, never shown as a number.
+
+**Succinct but deep.** `AsSaid` trims the preacher's own words into one quotable line: fillers out ("you know", "amen"), repeats kept once, one clause of 6–14 words (never over 18), a full stop, and one word picked for gold, preferring the Kingdom words a line is built on. **Distil** (`PointDistil`) is optional: it sends only that point's text, removes prayer names first, describes the house style without naming any real preacher, and rejects an answer that adds ideas the preacher didn't say.
+
+**The Quote look** (`Core/Sermon/QuoteCards.cs`): one large serif line (DM Serif Display; Montserrat for Yoruba lines with under-dots, which that serif font lacks), one word in gold, a small-capitals label and a thin gold rule above, and the preacher and passage small beneath. Full screen and lower third. The phrases rise in and the gold word comes into focus last, in about 1.4 seconds. It is an ordinary slide built from types the Mac already has, so a Mac can open it. **Make Slides** has a "Points and quotes as Quote cards" box.
+
+**Limits.** About 4–9 seconds from a spoken point to the flash. English only. Tried only with Windows' synthetic voice reading a made-up sermon, where all five points were caught in order and nothing flagged falsely. Try it on a recording of a real sermon before a Sunday. The walkthrough is [phase22/follow-sermon.md](phase22/follow-sermon.md).
+
 ## Things to try, to learn by doing
 
 1. **Add a section name.** Make "Spontaneous" a recognised label. In `Lyrics/Reflow.cs`, add it to the list of names just above `LabelPattern`, then add a test in `ReflowTests.cs` and run `dotnet test`.
@@ -1566,3 +1597,5 @@ The walkthrough is [phase20/whisper.md](phase20/whisper.md).
 23. **Break a song on purpose.** Open `src/MxU.Slides.OpenLpImport/Testing/OpenLpSampleData.cs` and add a song whose verse order names a verse it does not have. Run `dotnet test --project tests/MxU.Slides.OpenLpImport.Tests` and see which test notices. Then read `ApplyVerseOrder` in `OpenLpSongMapper.cs` (section 63).
 24. **Read a programme with no AI.** Open `tests/MxU.Slides.Assistant.Tests/ServiceBuilderReviewTests.cs` and find `ClockTimesAreReadAsAChurchWritesThem`. Add a line with a time written your church's way and see whether it passes. Then read `ProgrammeReader.cs` (section 77).
 25. **Change an opener choice.** In `Builder/OpenerChoices.cs`, give the offering the Cinematic look. Run the Assistant tests and see which test notices (section 77).
+26. **Teach the follower a phrase.** Open `tests/MxU.Slides.Assistant.Tests/FollowSermonTests.cs` and find the everyday sentences that must flag nothing. Add one a preacher at your church really says, and see whether it stays quiet. Then read the guards in `Following/PointMatcher.cs` (section 80).
+27. **Compare two versions.** In `tests/MxU.Slides.Core.Tests/Updates/UpdateLogicTests.cs`, find the version tests. Add a line checking that `2026.12.22.10` is newer than `2026.12.22.9`, and read `AppVersion` to see why text sorting would get it wrong (section 79).
