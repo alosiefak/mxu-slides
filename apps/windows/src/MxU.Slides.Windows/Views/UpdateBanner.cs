@@ -110,7 +110,7 @@ public sealed class WhatsNewWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
         Background = EditorKit.Res<Brush>("BasePlane");
-        var panel = new StackPanel { Margin = new Thickness(18) };
+        var panel = new StackPanel();
         panel.Children.Add(new TextBlock { Text = $"MxU Slides {offer.Version}", FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = EditorKit.Res<Brush>("Text") });
         panel.Children.Add(EditorKit.Muted($"You have {MainViewModel.VersionText}.", 11, 10));
         Notes = new TextBlock
@@ -126,7 +126,8 @@ public sealed class WhatsNewWindow : Window
         done.MinWidth = 90;
         done.Margin = new Thickness(0, 14, 0, 0);
         panel.Children.Add(done);
-        Content = panel;
+        // Padding, not a margin: the window's content then fills it edge to edge (and pictures of it aren't cut off).
+        Content = new Border { Padding = new Thickness(18), Child = panel };
     }
 
     public TextBlock Notes { get; }
