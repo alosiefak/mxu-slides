@@ -1447,6 +1447,69 @@ While writing the volunteer training, we walked every step in the app. In the de
 
 Tests: `HouseLookTests.EveryLooksLyricAndVerseSlidesTakeOnePressOfNext` and `OnePressWordsTests`. The self-test now checks that one press of Next on Amazing Grace moves straight from Verse 1 to the next slide.
 
+## 77. The Service builder and advanced motion (21 December 2026)
+
+**What it is for.** Give the app the church's order of programme, and it builds the whole service
+the way an experienced operator would: the countdown, the opener, the welcome card, praise and
+worship, hymns, Bible readings, the sermon slides, the offering, announcements and the fillers in
+between. It also prints a **cue sheet**: one line per moment saying what the room sees and what the
+operator does. Open it from **Service builder…** on the toolbar.
+
+**The four steps, and why there are four.**
+
+1. **Read.** `ProgrammeReader` turns each line of the programme into a *moment* ("Praise",
+   "Ìwàásù", "Hymn 245", "Bible reading: John 1:1-14 – Bro. Ade"). It knows Yoruba words, times as a
+   church writes them, and Word tables. Prayer request lists are never read or sent anywhere
+   (`PrayerPrivacy`).
+2. **Design.** `ServiceDesigner` is plain rules with no AI and no internet, so it gives the same
+   answer every time. For each moment it picks content (a library song, a hymn, a Bible passage,
+   the preacher's notes), a background, a name strap and an opener. A song the library doesn't
+   have is marked **Needs lyrics**: the builder never invents lyrics or scripture.
+3. **Review.** A person checks the table and can change any choice. **Design with AI** is
+   optional: it only *suggests* changes from the same lists of choices, and every answer is checked
+   before it is used. The app works fully without it.
+4. **Build.** Only now is anything saved: a service named "Sunday Service · 27 Dec 2026", the
+   decks, the made videos (they are made in the background, and never while the show is live), and
+   the cue sheet. Building again for the same date replaces the old build in place; it doesn't make
+   duplicates.
+
+Splitting thinking (steps 1–2) from doing (step 4) is the main idea: the thinking parts are pure
+functions you can test without a window, and nothing touches the library until a person has said
+yes.
+
+**One place picks every opener.** `OpenerChoices.For(moment, style, ask)` in
+`MxU.Slides.Assistant/Builder/OpenerChoices.cs` decides which opener each moment gets. The welcome
+gets a Cinematic Welcome card, the sermon a Sermon title card with the preacher and passage, the
+offering a quiet giving loop, announcements the Vibrant look, and carols, Easter and harvest get
+their season's colours. Change that one function and every build changes with it.
+
+**Advanced motion.** The openers learned to move like a produced video (Phase 19B). Every effect is
+still worked out from the time alone (section 61), so the preview and the final video can't
+disagree:
+
+- `Easing.cs`: springs that overshoot and settle, and the curves designers use in After Effects.
+- `KineticText.cs`: words or letters that arrive one after another. Yoruba accents stay on their
+  letters.
+- `OpenerCamera.cs`: a slow push in, with the words moving more than the background, which reads as
+  depth.
+- `Particles.cs`: bokeh, embers, snow and dust from a seeded sequence, so a loop has no seam.
+- `DateChip.cs`: the calendar block on announcement cards. It reads "Saturday 9 January", and
+  knows "Mark 4" is not a date.
+- New kinds: Welcome, Sermon title, Event and Offering. New looks: Cinematic and Vibrant. Five new
+  motion templates: Speaker Strap, Sermon Point, Announcement Card, Offering and Welcome.
+
+**Things to know.**
+
+- Making a video still takes longer than playing it (about 1–1.5 seconds of work for each second).
+  Build the day before, not during the service.
+- The motion library folder must be a folder synced to the laptop (Google Drive for desktop, set to
+  "available offline"). Files that are online-only are skipped, not downloaded.
+- A Yoruba title in the Bold or Minimal look borrows a Windows font for its letters, because those
+  fonts have no Ọ. The other looks are fine.
+
+The walkthroughs are [phase19/service-builder.md](phase19/service-builder.md) and
+[phase19/advanced-motion.md](phase19/advanced-motion.md).
+
 ## Things to try, to learn by doing
 
 1. **Add a section name.** Make "Spontaneous" a recognised label. In `Lyrics/Reflow.cs`, add it to the list of names just above `LabelPattern`, then add a test in `ReflowTests.cs` and run `dotnet test`.
@@ -1472,3 +1535,5 @@ Tests: `HouseLookTests.EveryLooksLyricAndVerseSlidesTakeOnePressOfNext` and `One
 21. **Watch the seam.** Read the test `AnAnnouncementLoopHasNoSeam` in `tests/MxU.Slides.Core.Tests/Openers/OpenerTests.cs`. Then add a look: add a line to `OpenerLooks.All`, and the tests that run over every look check yours too.
 22. **Call something a background.** Read `BackgroundsAreTheBackdropAndAnythingCoveringTheCanvas` in `tests/MxU.Slides.Core.Tests/Outputs/KeyFeedTests.cs`, then `KeyFeeds.IsBackground`. Would a box covering the left half of the slide be dropped from a key feed? Add an `Assert` line that says what you expect and run the test (section 62).
 23. **Break a song on purpose.** Open `src/MxU.Slides.OpenLpImport/Testing/OpenLpSampleData.cs` and add a song whose verse order names a verse it does not have. Run `dotnet test --project tests/MxU.Slides.OpenLpImport.Tests` and see which test notices. Then read `ApplyVerseOrder` in `OpenLpSongMapper.cs` (section 63).
+24. **Read a programme with no AI.** Open `tests/MxU.Slides.Assistant.Tests/ServiceBuilderReviewTests.cs` and find `ClockTimesAreReadAsAChurchWritesThem`. Add a line with a time written your church's way and see whether it passes. Then read `ProgrammeReader.cs` (section 77).
+25. **Change an opener choice.** In `Builder/OpenerChoices.cs`, give the offering the Cinematic look. Run the Assistant tests and see which test notices (section 77).

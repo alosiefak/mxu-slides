@@ -254,11 +254,19 @@ public static class ServiceDesigner
                 var files = picker.MiniMovies();
                 return row with { Motion = files.FirstOrDefault() ?? madePick, MotionChoices = [.. files, madePick, Pick.None], Opener = made, Title = files.Count > 0 ? "Opener (mini-movie)" : "Opener" };
             }
+            case Moment.Welcome:
+            {
+                // A short welcome card before the person welcoming speaks; "None" is one click away.
+                var made = OpenerChoices.For(Moment.Welcome, style, new OpenerAsk(name))!;
+                var madePick = new Pick("opener", "Welcome card (10 s)");
+                return row with { Motion = madePick, MotionChoices = [madePick, Pick.None], Opener = made };
+            }
             case Moment.Sermon:
             {
                 var sermonTitle = SermonTitle(row.Line, choices.SermonNotes);
                 if (sermonTitle is null) return row with { MotionChoices = [Pick.None] };
-                var made = OpenerChoices.For(Moment.Sermon, style, new OpenerAsk(sermonTitle, row.Line?.Person ?? ""))!;
+                var made = OpenerChoices.For(Moment.Sermon, style, new OpenerAsk(sermonTitle,
+                    Speaker: row.Line?.Person ?? "", Reference: row.Line?.Reference?.Display ?? ""))!;
                 var madePick = new Pick("opener", $"Sermon title opener: “{sermonTitle}”");
                 return row with { Motion = madePick, MotionChoices = [madePick, Pick.None], Opener = made };
             }
@@ -271,7 +279,7 @@ public static class ServiceDesigner
             case Moment.Offering:
             {
                 var made = OpenerChoices.For(Moment.Offering, style, new OpenerAsk(row.Title, "Thank you for giving"))!;
-                var madePick = new Pick("opener", "Offering opener (8 s)");
+                var madePick = new Pick("opener", "Offering loop");
                 return row with { MotionChoices = [Pick.None, madePick], Opener = made };
             }
         }

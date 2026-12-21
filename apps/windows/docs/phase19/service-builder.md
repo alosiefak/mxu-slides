@@ -133,8 +133,9 @@ it. With no folder, everything is made here, and the review says so.
   typical naming (`… Countdown 5 min`, `Mini Movies/…`, `… Loop`), and the real folder may need more
   keywords in `MotionIndex.Classify`.
 - Design with AI was tested only against the stand-in server; the prompt has not met the real model.
-- Opener choices use today's opener kinds (`OpenerChoices.For`). When the motion engine grows,
-  that one function is the place to use it.
+- Opener choices (`OpenerChoices.For`) now use the Phase 19B kinds: a Welcome card (Cinematic),
+  a Sermon title with the preacher and passage (Cinematic), an Offering loop, announcements in the
+  Vibrant look, and Christmas Gold, Easter Morning or Harvest colours for those services.
 - The sermon slides open in the editor as they are made (Make Slides does that); the built service
   is selected afterwards.
 - A reading's name strap still sits over the scripture slide's reference line while it is up (it

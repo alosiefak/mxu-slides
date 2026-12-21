@@ -703,3 +703,11 @@ The walkthrough is [phase17/bibles.md](phase17/bibles.md).
 - The file picker picks a file; for OpenLP's pair, pick either CSV (no folder picker).
 - An OpenSong file with fewer than 66 books and non-English names can't be mapped (the Add window lists what it left out). There is no screen to edit an added translation's book names.
 - A PC that hasn't added a translation falls back to the KJV if a backup from another PC chose it.
+
+### Phase 19: the Service builder and advanced motion
+
+The walkthroughs are [phase19/service-builder.md](phase19/service-builder.md) and [phase19/advanced-motion.md](phase19/advanced-motion.md). Everything here is Windows-only: the Mac has no Service builder, openers or motion templates, so nothing was ported line by line and there is nothing to port back.
+
+- **Windows-only:** `MxU.Slides.Assistant/Builder/` (the reader, designer, opener choices, four rules, build plan, cue sheet, AI step); `Core/Openers/` `Easing.cs`, `KineticText.cs`, `OpenerCamera.cs`, `Particles.cs`, `DateChip.cs`, `OpenerStyle.cs`; `OpenerRenderer.Motion.cs`; `StarterMotionTemplates.More.cs`; the builder's window, settings section and view-model part.
+- **Shared documents:** only existing fields are written (Service, ServiceItem, Presentation, Overlay, MediaItem, slide actions). The new opener kinds, transitions and `NoDateChip` live in the opener recipe, a Windows extra.
+- **Not verified:** never run on the church's real motion subscription; Design with AI has only met the stand-in server.

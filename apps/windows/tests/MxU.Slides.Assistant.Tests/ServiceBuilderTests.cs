@@ -377,7 +377,14 @@ public sealed class ServiceBuilderTests : IDisposable
         var a = OpenerChoices.For(Moment.Countdown, ServiceStyle.Carol, new OpenerAsk("Carol Service", Minutes: 7));
         Assert.Equal(JsonSerializer.Serialize(a), JsonSerializer.Serialize(OpenerChoices.For(Moment.Countdown, ServiceStyle.Carol, new OpenerAsk("Carol Service", Minutes: 7))));
         Assert.Equal((OpenerKind.Countdown, 420.0, "Carols begin in"), (a!.Kind, a.Seconds, a.Title));
-        Assert.Equal(OpenerKind.Bumper, OpenerChoices.For(Moment.Sermon, ServiceStyle.Sunday, new OpenerAsk("Rooted"))!.Kind);
+        // Since Phase 19B each moment gets the opener kind made for it.
+        var sermon = OpenerChoices.For(Moment.Sermon, ServiceStyle.Sunday, new OpenerAsk("Rooted", Speaker: "Pastor Grace", Reference: "John 1:1"))!;
+        Assert.Equal((OpenerKind.SermonTitle, "cinematic", "Pastor Grace", "John 1:1"), (sermon.Kind, sermon.Look, sermon.Speaker, sermon.Reference));
+        Assert.Equal(OpenerKind.Welcome, OpenerChoices.For(Moment.Welcome, ServiceStyle.Sunday, new OpenerAsk("Sunday Service"))!.Kind);
+        Assert.Equal(OpenerKind.Offering, OpenerChoices.For(Moment.Offering, ServiceStyle.Sunday, new OpenerAsk("Offering"))!.Kind);
+        Assert.Equal(OpenerKind.Bumper, OpenerChoices.For(Moment.Opener, ServiceStyle.Sunday, new OpenerAsk("Opener"))!.Kind);
+        Assert.Equal("Christmas Gold", OpenerChoices.For(Moment.Welcome, ServiceStyle.Carol, new OpenerAsk("Carol Service"))!.Palette);
+        Assert.Equal("vibrant", OpenerChoices.For(Moment.Announcements, ServiceStyle.Sunday, new OpenerAsk("x", Cards: [new("Tea", "After the service")]))!.Look);
         Assert.Null(OpenerChoices.For(Moment.Prayer, ServiceStyle.Sunday, new OpenerAsk("x")));
         Assert.Null(OpenerChoices.For(Moment.Announcements, ServiceStyle.Sunday, new OpenerAsk("x")));
         Assert.Equal(JsonSerializer.Serialize(MadeBackgrounds.For(Mood.Calm, ServiceStyle.Carol)), JsonSerializer.Serialize(MadeBackgrounds.For(Mood.Calm, ServiceStyle.Carol)));
