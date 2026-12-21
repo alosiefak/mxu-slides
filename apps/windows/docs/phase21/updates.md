@@ -107,8 +107,17 @@ Write the notes for the church, a few plain lines, because they show under "What
 
 - Only the copy installed by `install.ps1` updates itself. The first install of a Phase 21
   build is still done by hand.
-- The updater keeps one previous version, not a history.
-- The real GitHub release and a real 460 MB replacement were not run in the tests. The unit
+- The updater keeps one previous version, not a history. After an update that didn't start
+  (and was rolled back), there is no previous version left to go back to: the version before
+  last was cleared to make room, and the version that was put back is the current one again.
+- Tried by hand on this PC (not part of any automatic test): two real published builds
+  (2026.12.20.1 and 2026.12.22.1) on a scratch install (`MXU_SLIDES_INSTALL_DIR`), with the
+  fake feed. Update now was pressed through Windows UI Automation. The backup, the 200 MB
+  download, the copy of the 460 MB exe, the swap, the carried Models folder and the
+  "started OK" check all worked, in about 15 seconds. A deliberately broken "new version" was
+  rolled back, and the old one restarted and said so.
+- The real GitHub release was not tried: nothing has been published. The automatic tests never
+  replace a real 460 MB install. The unit
   tests use a fake feed on 127.0.0.1 and a stand-in exe. The self-test checks the bar against
   the same fake feed and never replaces itself.
 - `MXU_SLIDES_UPDATE_FEED` (or the `UpdateFeed` setting) points the app at another feed, for
