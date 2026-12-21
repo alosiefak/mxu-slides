@@ -177,7 +177,9 @@ background (or black) shows through.
 ## Limits: what to know before relying on it
 
 - **Whisper's delay.** Whisper hears in pieces of 2–8 seconds, so a point flashes a few seconds
-  after it is said (measured in the self-test: see the report). Windows' recognizer is quicker but
+  after it is said. Measured in the self-test on this laptop with Whisper (21 December 2026), from the
+  moment a point began to be spoken to its flash: 3.9 to 8.8 seconds, about 6 on average, and no point
+  flashed early. Windows' recognizer is quicker but
   hears less well.
 - **English only.** Whisper's small.en model doesn't understand Yoruba, so a point preached in Yoruba
   won't be heard. (A Yoruba line typed into a card displays correctly.)
