@@ -273,4 +273,30 @@ public sealed class ServiceBuilderReviewTests
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    // b-ai-sec-5: a bare "Praise" or "Prayer" line is a moment, not a prayer list; nothing is held back.
+    [Fact]
+    public void ABarePraiseLineIsNotAPrayerListAndTheWholeProgrammeIsSent()
+    {
+        var programme = ProgrammeReader.Read("Welcome\nOpening Prayer\nPraise\nWorship\nHymn 245\nBible reading: John 1:1-5\nSermon\nOffering\nClosing", Library);
+        Assert.Null(programme.PrivacyWarning);
+        Assert.Empty(programme.Withheld);
+        var design = ServiceDesigner.Design(programme, new LibrarySnapshot(Library), MotionIndex.Empty, new BuilderChoices { Date = new DateOnly(2026, 12, 27), NoMotionFolder = true });
+        var prepared = BuilderAi.Prepare(programme, design);
+        Assert.Null(prepared.PrivacyWarning);
+        Assert.DoesNotContain("(private: not sent)", prepared.Request.Ask, StringComparison.Ordinal);
+        Assert.Contains("Offering", prepared.Request.Ask, StringComparison.Ordinal);
+    }
+
+    // b-ai-sec-6: the preacher's notes never reach the assistant, not even their first line in a label.
+    [Fact]
+    public void ThePreachersNotesAreNotSentInsideAChoiceLabel()
+    {
+        var programme = ProgrammeReader.Read("10:00 Welcome\nSermon", Library);
+        var design = ServiceDesigner.Design(programme, new LibrarySnapshot(Library), MotionIndex.Empty,
+            new BuilderChoices { Date = new DateOnly(2026, 12, 27), NoMotionFolder = true, SermonNotes = "Pray for Deacon Tunde before we start\nThe Light Has Come" });
+        var ask = BuilderAi.Prepare(programme, design).Request.Ask;
+        Assert.DoesNotContain("Tunde", ask, StringComparison.Ordinal);
+        Assert.Contains("Sermon title opener", ask, StringComparison.Ordinal);
+    }
 }
