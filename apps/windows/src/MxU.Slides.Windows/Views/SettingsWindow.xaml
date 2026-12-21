@@ -1,6 +1,7 @@
 <Window x:Class="MxU.Slides.Windows.Views.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:s="clr-namespace:MxU.Slides.Windows.Views.Stream"
         Title="Screens &amp; Settings" Width="660" SizeToContent="Height" MaxHeight="900" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -32,6 +33,8 @@
         </StackPanel>
         <CheckBox x:Name="OutputsAtLaunch" Content="Turn outputs on when MxU Slides starts (if their displays are connected)" />
         <CheckBox x:Name="PreventSleep" Content="Keep the computer and screens awake while an output is showing" />
+        <!-- Phase 23: Set up the stream… and the stream's rules (Views/Stream/StreamSettingsSection.cs). -->
+        <s:StreamSettingsSection />
 
         <!-- Transitions: the two room defaults, every kind with playing previews (Views/Transitions, Phase 6). -->
         <t:TransitionSettingsSection xmlns:t="clr-namespace:MxU.Slides.Windows.Views.Transitions" />

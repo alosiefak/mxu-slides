@@ -137,7 +137,7 @@ public sealed partial class MainViewModel
     /// </summary>
     private StreamNow StreamNowFromShow()
     {
-        StreamContent? media = null;
+        StreamKind? media = null;
         LayerKind? mediaLayer = null;
         var mediaAudience = StreamAudience.Both;
         foreach (var layer in new[] { LayerKind.Videos, LayerKind.StillGraphics })
@@ -145,7 +145,7 @@ public sealed partial class MainViewModel
             if (!Show.FiredByItself(layer) || !Show.LiveMedia.TryGetValue(layer, out var cue)) continue;
             if (Show.Live is not null && cue.Loops == true) continue;
             var item = Library.Get<MediaItem>(cue.MediaId);
-            media = item?.MediaKind == MediaKind.Video || layer == LayerKind.Videos && item is null ? StreamContent.Video : StreamContent.Photo;
+            media = item?.MediaKind == MediaKind.Video || layer == LayerKind.Videos && item is null ? StreamKind.Video : StreamKind.Photo;
             mediaLayer = layer;
             mediaAudience = AudienceOf(cue.MediaId) is var own and not StreamAudience.Both
                 ? own
@@ -249,7 +249,7 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>A rule changed on the rules card (in Screens &amp; Settings).</summary>
-    public void SetStreamRule(StreamContent content, StreamShape? stream, ChurchShape? church)
+    public void SetStreamRule(StreamKind content, StreamShape? stream, ChurchShape? church)
     {
         if (Stream is not { } setup) return;
         if (stream is { } s) setup.SetShape(content, s);

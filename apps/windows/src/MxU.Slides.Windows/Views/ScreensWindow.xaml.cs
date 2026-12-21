@@ -24,7 +24,7 @@ public partial class ScreensWindow : Window
     {
         // The "KEY" chip on a key feed's row, in its key colour so black and green tell apart at a glance.
         public Visibility KeyChip => Key == KeyFeedMode.Off ? Visibility.Collapsed : Visibility.Visible;
-        public Brush KeyBrush => Key == KeyFeedMode.Green ? Brushes.Lime : Brushes.Black;
+        public Brush KeyBrush => Key switch { KeyFeedMode.Green => Brushes.Lime, KeyFeedMode.Blue => Brushes.Blue, _ => Brushes.Black };
         public Brush KeyText => Key == KeyFeedMode.Green ? Brushes.Black : Brushes.White;
         public string KeyHelp => $"Key feed for a video switcher: words and overlays only, {Key.DisplayName().ToLowerInvariant()}";
     }
@@ -324,7 +324,8 @@ public partial class ScreensWindow : Window
             {
                 KeyFeedMode.Black => "This screen shows only words and overlays over black. Set the switcher's keyer to a luma key. Dark boxes and shadows vanish with the black.",
                 KeyFeedMode.Green => "This screen shows only words and overlays over green. Set the switcher's keyer to a chroma key on green. Avoid green in the words and overlays.",
-                _ => "Shows only words and overlays over black or green, so a video switcher such as an ATEM can lay them over the camera.",
+                KeyFeedMode.Blue => "This screen shows only words and overlays over blue. Set the switcher's keyer to a chroma key on blue. Avoid pure blue in the words and overlays.",
+                _ => "Shows only words and overlays over black, green or blue, so a video switcher such as an ATEM can lay them over the camera.",
             };
     }
 

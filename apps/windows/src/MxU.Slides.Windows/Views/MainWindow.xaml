@@ -1,6 +1,7 @@
 <Window x:Class="MxU.Slides.Windows.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:s="clr-namespace:MxU.Slides.Windows.Views.Stream"
         xmlns:vm="clr-namespace:MxU.Slides.Windows.ViewModels"
         xmlns:r="clr-namespace:MxU.Slides.Windows.Rendering"
         xmlns:v="clr-namespace:MxU.Slides.Windows.Views"
@@ -269,6 +270,7 @@
                                                     Visibility="{Binding IsLive, Converter={StaticResource Visible}}">
                                                 <TextBlock Text="LIVE" FontSize="9" FontWeight="Bold" Foreground="White" />
                                             </Border>
+                                            <s:AudienceChipView DataContext="{Binding Audience}" />
                                         </StackPanel>
                                     </Grid>
                                     <DataTemplate.Triggers>
@@ -730,6 +732,8 @@
                             </Grid>
                             <!-- Preview first: what waits to be shown, and Take (Views/Operator/CuePanel.cs). -->
                             <v:CuePanel x:Name="CueBox" Margin="0,10,0,0" />
+                            <!-- The Stream strip, once a stream output is set up (Views/Stream/StreamStrip.cs, Phase 23). -->
+                            <s:StreamStrip x:Name="StreamStripView" Margin="0,10,0,0" />
                             <!-- Show flow: the auto-advance chip, the video transport strip and the Clear controls. -->
                             <v:LiveShowControls x:Name="LiveControls" Margin="0,10,0,0" />
                         </StackPanel>
@@ -816,6 +820,8 @@
                                             Background="#141414" Cursor="Hand" MouseLeftButtonUp="OverlayTile_Click" ToolTip="{Binding Category}">
                                         <Grid>
                                             <r:SceneView StaticScene="{Binding Preview}" PlaysVideo="False" Height="92" />
+                                            <s:AudienceChipView DataContext="{Binding Audience}"
+                                                                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="5,5,0,0" />
                                             <Border VerticalAlignment="Bottom" Background="#B0000000" Padding="5,2">
                                                 <TextBlock Text="{Binding Name}" FontSize="11" TextTrimming="CharacterEllipsis" />
                                             </Border>
@@ -937,6 +943,8 @@
                                     <Grid>
                                         <r:SceneView StaticScene="{Binding Preview}" PlaysVideo="False" Height="92" />
                                         <v:MediaBadge Text="{Binding Badge}" Detail="{Binding BadgeDetail}" />
+                                        <s:AudienceChipView DataContext="{Binding Audience}"
+                                                            HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="5,0,0,22" />
                                         <!-- A favourite's star (Phase 8; Ctrl+click or Shift+click picks tiles: MainWindow.LibraryPanel.cs). -->
                                         <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE735;" Foreground="#F5C542" FontSize="12" Margin="6,5"
                                                    HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="{Binding IsFavorite, Converter={StaticResource Visible}}" />

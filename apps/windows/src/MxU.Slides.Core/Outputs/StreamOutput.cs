@@ -12,7 +12,7 @@ namespace MxU.Slides.Core.Outputs;
 // screen should do. All of it is saved in this PC's settings.json, never in a shared document.
 
 /// <summary>What kind of thing is live, as far as the stream cares.</summary>
-public enum StreamContent { Song, Scripture, Words, Announcement, Video, Photo, Countdown, Quiet }
+public enum StreamKind { Song, Scripture, Words, Announcement, Video, Photo, Countdown, Quiet }
 
 /// <summary>How the stream shows one kind of thing.</summary>
 public enum StreamShape
@@ -63,10 +63,10 @@ public sealed class StreamSetup
     public string? StyleThemeId { get; set; }
 
     /// <summary>Only the rules changed from <see cref="StreamRules.Defaults"/>.</summary>
-    public Dictionary<StreamContent, StreamShape> Rules { get; set; } = [];
+    public Dictionary<StreamKind, StreamShape> Rules { get; set; } = [];
 
     /// <summary>Only the church rules changed from As designed.</summary>
-    public Dictionary<StreamContent, ChurchShape> ChurchRules { get; set; } = [];
+    public Dictionary<StreamKind, ChurchShape> ChurchRules { get; set; } = [];
 
     /// <summary>The Stream strip's "Stream graphics": off, the stream shows the camera clean.</summary>
     public bool GraphicsOn { get; set; } = true;
@@ -83,19 +83,19 @@ public sealed class StreamSetup
     /// <summary>The upstream keyer (1 on an ATEM Mini).</summary>
     public int AtemKeyer { get; set; } = 1;
 
-    public StreamShape Shape(StreamContent content) => StreamRules.Allowed(content, Rules.TryGetValue(content, out var shape) ? shape : StreamRules.Default(content));
+    public StreamShape Shape(StreamKind content) => StreamRules.Allowed(content, Rules.TryGetValue(content, out var shape) ? shape : StreamRules.Default(content));
 
-    public ChurchShape Church(StreamContent content) => ChurchRules.GetValueOrDefault(content, ChurchShape.AsDesigned);
+    public ChurchShape Church(StreamKind content) => ChurchRules.GetValueOrDefault(content, ChurchShape.AsDesigned);
 
     /// <summary>Changes one rule; going back to the default leaves no entry.</summary>
-    public void SetShape(StreamContent content, StreamShape shape)
+    public void SetShape(StreamKind content, StreamShape shape)
     {
         shape = StreamRules.Allowed(content, shape);
         if (shape == StreamRules.Default(content)) Rules.Remove(content);
         else Rules[content] = shape;
     }
 
-    public void SetChurch(StreamContent content, ChurchShape shape)
+    public void SetChurch(StreamKind content, ChurchShape shape)
     {
         if (shape == ChurchShape.AsDesigned) ChurchRules.Remove(content);
         else ChurchRules[content] = shape;
@@ -105,19 +105,19 @@ public sealed class StreamSetup
 /// <summary>The rules: the defaults, the shapes each kind may take, and the words for them.</summary>
 public static class StreamRules
 {
-    public static readonly IReadOnlyList<StreamContent> Contents = Enum.GetValues<StreamContent>();
+    public static readonly IReadOnlyList<StreamKind> Contents = Enum.GetValues<StreamKind>();
 
     /// <summary>
     /// The defaults a church with one camera wants: words low or at the side so the preacher stays
     /// in view, announcements and videos full screen, a small countdown, and a clean camera for prayer.
     /// </summary>
-    public static StreamShape Default(StreamContent content) => content switch
+    public static StreamShape Default(StreamKind content) => content switch
     {
-        StreamContent.Song => StreamShape.LowerThird,
-        StreamContent.Scripture => StreamShape.SideThird,
-        StreamContent.Words => StreamShape.LowerThird,
-        StreamContent.Countdown => StreamShape.Corner,
-        StreamContent.Quiet => StreamShape.CameraOnly,
+        StreamKind.Song => StreamShape.LowerThird,
+        StreamKind.Scripture => StreamShape.SideThird,
+        StreamKind.Words => StreamShape.LowerThird,
+        StreamKind.Countdown => StreamShape.Corner,
+        StreamKind.Quiet => StreamShape.CameraOnly,
         _ => StreamShape.FullScreen,
     };
 
@@ -125,26 +125,26 @@ public static class StreamRules
     /// The shapes a kind may take. A video or a photo has no words to lay over the camera, so it is
     /// full screen or not at all (a keyed video would be cut full of holes wherever it is blue).
     /// </summary>
-    public static IReadOnlyList<StreamShape> Choices(StreamContent content) => content switch
+    public static IReadOnlyList<StreamShape> Choices(StreamKind content) => content switch
     {
-        StreamContent.Video or StreamContent.Photo => [StreamShape.FullScreen, StreamShape.CameraOnly],
-        StreamContent.Countdown => [StreamShape.Corner, StreamShape.FullScreen, StreamShape.CameraOnly],
-        StreamContent.Quiet => [StreamShape.CameraOnly, StreamShape.FullScreen],
+        StreamKind.Video or StreamKind.Photo => [StreamShape.FullScreen, StreamShape.CameraOnly],
+        StreamKind.Countdown => [StreamShape.Corner, StreamShape.FullScreen, StreamShape.CameraOnly],
+        StreamKind.Quiet => [StreamShape.CameraOnly, StreamShape.FullScreen],
         _ => [StreamShape.LowerThird, StreamShape.SideThird, StreamShape.FullScreen, StreamShape.CameraOnly],
     };
 
     /// <summary>The shape, or the default when that kind can't take it.</summary>
-    public static StreamShape Allowed(StreamContent content, StreamShape shape) => Choices(content).Contains(shape) ? shape : Default(content);
+    public static StreamShape Allowed(StreamKind content, StreamShape shape) => Choices(content).Contains(shape) ? shape : Default(content);
 
-    public static string Name(this StreamContent content) => content switch
+    public static string Name(this StreamKind content) => content switch
     {
-        StreamContent.Song => "Songs",
-        StreamContent.Scripture => "Bible readings",
-        StreamContent.Words => "Names, sermon points and quotes",
-        StreamContent.Announcement => "Announcements",
-        StreamContent.Video => "Videos",
-        StreamContent.Photo => "Photos",
-        StreamContent.Countdown => "Countdown",
+        StreamKind.Song => "Songs",
+        StreamKind.Scripture => "Bible readings",
+        StreamKind.Words => "Names, sermon points and quotes",
+        StreamKind.Announcement => "Announcements",
+        StreamKind.Video => "Videos",
+        StreamKind.Photo => "Photos",
+        StreamKind.Countdown => "Countdown",
         _ => "Prayer and blank slides",
     };
 
@@ -203,23 +203,23 @@ public static class StreamRules
     /// card is words; anything else in a deck is an announcement, which the stream shows full screen,
     /// exactly as the church sees it (the safe choice for a slide we can't place).
     /// </summary>
-    public static StreamContent Classify(Slide slide, Presentation? presentation)
+    public static StreamKind Classify(Slide slide, Presentation? presentation)
     {
-        if (presentation?.PresentationKind == PresentationKind.Song) return StreamContent.Song;
+        if (presentation?.PresentationKind == PresentationKind.Song) return StreamKind.Song;
         var texts = slide.Objects.Where(o => o.ObjectKind == SlideObjectKind.Text).ToList();
-        if (texts.Any(o => o.TextLink is { Source: TextSourceKind.Timer or TextSourceKind.VideoCountdown })) return StreamContent.Countdown;
+        if (texts.Any(o => o.TextLink is { Source: TextSourceKind.Timer or TextSourceKind.VideoCountdown })) return StreamKind.Countdown;
         if (texts.Any(o => Is(o.Name, "Verse")) || (slide.ThemeSlideName ?? "").StartsWith("Verse", StringComparison.OrdinalIgnoreCase))
-            return StreamContent.Scripture;
+            return StreamKind.Scripture;
         var names = $"{slide.Name} {slide.ThemeSlideName}".ToLowerInvariant();
-        if (names.Contains("prayer", StringComparison.Ordinal) || names.Contains("pray ", StringComparison.Ordinal)) return StreamContent.Quiet;
+        if (names.Contains("prayer", StringComparison.Ordinal) || names.Contains("pray ", StringComparison.Ordinal)) return StreamKind.Quiet;
         var hasWords = texts.Any(o => SlideSceneBuilder.HasWords(o.Text) || o.TextLink is not null);
         var hasPicture = slide.Objects.Any(o => o.ObjectKind == SlideObjectKind.Media) || slide.Background is not null;
-        if (!hasWords && !hasPicture) return StreamContent.Quiet;
+        if (!hasWords && !hasPicture) return StreamKind.Quiet;
         if (texts.Any(o => Is(o.Name, "Statement") || Is(o.Name, "Name") || Is(o.Name, "Point"))
             || new[] { "point", "quote", "name", "sermon", "title" }.Any(word => names.Contains(word, StringComparison.Ordinal)))
-            return StreamContent.Words;
-        if (names.Contains("lyric", StringComparison.Ordinal) || texts.Any(o => Is(o.Name, "Lyrics"))) return StreamContent.Song;
-        return StreamContent.Announcement;
+            return StreamKind.Words;
+        if (names.Contains("lyric", StringComparison.Ordinal) || texts.Any(o => Is(o.Name, "Lyrics"))) return StreamKind.Song;
+        return StreamKind.Announcement;
     }
 
     private static bool Is(string? name, string wanted) => string.Equals(name?.Trim(), wanted, StringComparison.OrdinalIgnoreCase);
@@ -232,20 +232,20 @@ public static class StreamRules
     /// its folder. A name strap uses the look's Name + Title plate. Null for other shapes, or a style
     /// with no such design (the stream then shows the slide as designed, still keyed).
     /// </summary>
-    public static Slide? Design(Theme? style, StreamContent content, StreamShape shape, Slide? live = null)
+    public static Slide? Design(Theme? style, StreamKind content, StreamShape shape, Slide? live = null)
     {
         if (style?.Slides is not { Count: > 0 } designs || shape is not (StreamShape.LowerThird or StreamShape.SideThird)) return null;
         var lower = shape == StreamShape.LowerThird;
         var named = live?.Objects.Any(o => Is(o.Name, "Name")) == true;
         (string Id, string Name) wanted = (content, lower) switch
         {
-            (StreamContent.Song, true) => ("lyricsLower", "Lyrics (Lower Third)"),
-            (StreamContent.Song, false) => ("lyricsSide", "Lyrics (Side Third)"),
-            (StreamContent.Scripture, true) => ("verseLower", "Verse + Reference (Lower Third)"),
-            (StreamContent.Scripture, false) => ("verseSide", "Verse + Reference (Side Third)"),
-            (StreamContent.Words, true) when named => ("name", "Name + Title"),
-            (StreamContent.Words, true) => ("pointLower", "Point (Lower Third)"),
-            (StreamContent.Words, false) => ("pointSide", "Point (Side Third)"),
+            (StreamKind.Song, true) => ("lyricsLower", "Lyrics (Lower Third)"),
+            (StreamKind.Song, false) => ("lyricsSide", "Lyrics (Side Third)"),
+            (StreamKind.Scripture, true) => ("verseLower", "Verse + Reference (Lower Third)"),
+            (StreamKind.Scripture, false) => ("verseSide", "Verse + Reference (Side Third)"),
+            (StreamKind.Words, true) when named => ("name", "Name + Title"),
+            (StreamKind.Words, true) => ("pointLower", "Point (Lower Third)"),
+            (StreamKind.Words, false) => ("pointSide", "Point (Side Third)"),
             (_, true) => ("lowerDefault", "Lower Third"),
             _ => ("sideDefault", "Side Third"),
         };
@@ -256,7 +256,7 @@ public static class StreamRules
     }
 
     /// <summary>Whether a theme can be a stream style: it has a lower-third design for lyrics.</summary>
-    public static bool CanStyle(Theme theme) => Design(theme, StreamContent.Song, StreamShape.LowerThird) is not null;
+    public static bool CanStyle(Theme theme) => Design(theme, StreamKind.Song, StreamShape.LowerThird) is not null;
 }
 
 /// <summary>The picture cards a volunteer taps: each one sets the rule for songs (the thing that changes most).</summary>
@@ -280,14 +280,14 @@ public sealed record StreamCard(string Id, string Title, string Detail, StreamSh
 
     /// <summary>The cards that match the setup now (one for the stream, one for the church).</summary>
     public static (StreamCard Stream, StreamCard Church) Current(StreamSetup setup) =>
-        (ForStream.FirstOrDefault(c => c.Stream == setup.Shape(StreamContent.Song)) ?? ForStream[0],
-         ForChurch.First(c => c.Church == setup.Church(StreamContent.Song)));
+        (ForStream.FirstOrDefault(c => c.Stream == setup.Shape(StreamKind.Song)) ?? ForStream[0],
+         ForChurch.First(c => c.Church == setup.Church(StreamKind.Song)));
 
     /// <summary>Taps a card: it changes the songs' rule until another card is tapped.</summary>
     public void Apply(StreamSetup setup)
     {
-        if (Stream is { } stream) setup.SetShape(StreamContent.Song, stream);
-        if (Church is { } church) setup.SetChurch(StreamContent.Song, church);
+        if (Stream is { } stream) setup.SetShape(StreamKind.Song, stream);
+        if (Church is { } church) setup.SetChurch(StreamKind.Song, church);
     }
 }
 
@@ -295,7 +295,7 @@ public sealed record StreamCard(string Id, string Title, string Detail, StreamSh
 public sealed record StreamNow
 {
     /// <summary>The live slide's kind, or null with no slide up.</summary>
-    public StreamContent? Slide { get; init; }
+    public StreamKind? Slide { get; init; }
 
     /// <summary>The slide itself, so a name strap can find its plate.</summary>
     public Slide? LiveSlide { get; init; }
@@ -303,7 +303,7 @@ public sealed record StreamNow
     public StreamAudience SlideAudience { get; init; }
 
     /// <summary>A video or photo fired by itself on a foreground media layer (not a slide's background).</summary>
-    public StreamContent? Media { get; init; }
+    public StreamKind? Media { get; init; }
 
     public LayerKind? MediaLayer { get; init; }
     public StreamAudience MediaAudience { get; init; }
@@ -348,7 +348,7 @@ public sealed record ScreenTreatment
 /// <summary>The stream's and the church's treatments at one moment, and what the ATEM should do.</summary>
 /// <param name="Content">What the stream is showing a rule for (null when nothing is live for it).</param>
 /// <param name="ShowsSomething">The stream draws something over the camera: the ATEM's key belongs on air.</param>
-public sealed record StreamPlan(ScreenTreatment Stream, ScreenTreatment Church, StreamContent? Content, StreamShape Shape, bool ShowsSomething);
+public sealed record StreamPlan(ScreenTreatment Stream, ScreenTreatment Church, StreamKind? Content, StreamShape Shape, bool ShowsSomething);
 
 /// <summary>Works out the plan from what is live and the rules.</summary>
 public static class StreamPlanner
@@ -361,8 +361,8 @@ public static class StreamPlanner
     public static StreamPlan Plan(StreamNow now, StreamSetup setup, Theme? style)
     {
         // What the stream has a rule for: media fired by itself sits over the slide, so it wins.
-        var media = now.Media is { } m && now.MediaAudience != StreamAudience.Church ? m : (StreamContent?)null;
-        var slide = now.Slide is { } s && now.SlideAudience != StreamAudience.Church ? s : (StreamContent?)null;
+        var media = now.Media is { } m && now.MediaAudience != StreamAudience.Church ? m : (StreamKind?)null;
+        var slide = now.Slide is { } s && now.SlideAudience != StreamAudience.Church ? s : (StreamKind?)null;
         var content = media ?? slide;
         var shape = content is { } c ? setup.Shape(c) : StreamShape.CameraOnly;
 

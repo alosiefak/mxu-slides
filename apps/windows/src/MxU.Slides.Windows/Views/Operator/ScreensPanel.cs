@@ -87,7 +87,7 @@ public sealed class ScreensPanel : UserControl
             {
                 // A key feed says so here, so nobody wonders why that screen has no background.
                 Text = $"{(screen.Role == ScreenRole.Confidence ? "Stage" : "Audience")} · {screen.Carrier}"
-                    + (screen.Key == KeyFeedMode.Off ? "" : $" · KEY ({(screen.Key == KeyFeedMode.Green ? "green" : "black")})"),
+                    + (screen.Key == KeyFeedMode.Off ? "" : $" · KEY ({screen.Key.Raw()})"),
                 FontSize = 10, Margin = new Thickness(8, 1, 6, 0),
                 VerticalAlignment = VerticalAlignment.Center, Foreground = EditorKit.Res<Brush>("FaintText"), TextTrimming = TextTrimming.CharacterEllipsis,
             };
