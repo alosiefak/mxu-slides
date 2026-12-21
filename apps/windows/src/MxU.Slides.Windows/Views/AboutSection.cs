@@ -17,11 +17,21 @@ public sealed class AboutSection : UserControl
     {
         var panel = new StackPanel();
         panel.Children.Add(EditorKit.Section("ABOUT", top: 18));
-        var version = typeof(AboutSection).Assembly.GetName().Version;
         panel.Children.Add(new TextBlock
         {
-            Text = $"MxU Slides for Windows {version?.ToString(3)}", Foreground = EditorKit.Res<Brush>("Text"), Margin = new Thickness(0, 0, 0, 6),
+            Text = $"MxU Slides for Windows {ViewModels.MainViewModel.VersionText}", Foreground = EditorKit.Res<Brush>("Text"), Margin = new Thickness(0, 0, 0, 6),
         });
+        // Phase 21: the automatic check for new versions (it only ever shows a bar; MainViewModel.Updates.cs).
+        AutoCheck = new CheckBox { Content = "Check for updates automatically (when MxU Slides starts, and every 6 hours)", Margin = new Thickness(0, 0, 0, 8) };
+        static ViewModels.MainViewModel? Model() => Application.Current?.MainWindow?.DataContext as ViewModels.MainViewModel;
+        Loaded += (_, _) => AutoCheck.IsChecked = Model()?.Settings.UpdateCheckAutomatically ?? true;
+        AutoCheck.Click += (_, _) =>
+        {
+            if (Model() is not { } model) return;
+            model.Settings.UpdateCheckAutomatically = AutoCheck.IsChecked == true;
+            model.Settings.Save();
+        };
+        panel.Children.Add(AutoCheck);
         panel.Children.Add(EditorKit.Muted("Bundled fonts, used by the starter looks, lower thirds and countdowns:"));
         foreach (var credit in BundledFonts.Credits(BundledFonts.ShippedFolder))
         {
@@ -39,6 +49,9 @@ public sealed class AboutSection : UserControl
         panel.Children.Add(licences);
         Content = panel;
     }
+
+    /// <summary>"Check for updates automatically" (the self-test looks for it).</summary>
+    public CheckBox AutoCheck { get; }
 }
 
 /// <summary>The fonts' credits and licence in full (FONT-NOTICES.txt beside the app, or made from the fonts if it's missing).</summary>

@@ -163,9 +163,16 @@ public class UpdateRulesTests
     [Fact]
     public void ApplierArgumentsRoundTrip()
     {
-        var request = new ApplyRequest(@"C:\x\MxU Slides.new", @"C:\x\MxU Slides", 1234, true, @"C:\u", "0.1.0", "2026.12.22.1");
+        var request = new ApplyRequest(@"C:\x\MxU Slides.new", @"C:\x\MxU Slides", 1234, true, @"C:\u", "0.1.0", "2026.12.22.1", GoBack: true);
         Assert.Equal(request, ApplyRequest.Parse([.. request.Arguments()]));
         Assert.Null(ApplyRequest.Parse(["--self-test", "x"]));
         Assert.Null(ApplyRequest.Parse(["--apply-update", "--staging", "x"]));
     }
+}
+
+public class UpdateArgumentsTests
+{
+    [Fact]
+    public void AnUpdatesVersionArgumentIsNotAFileToImport() =>
+        Assert.Empty(MxU.Slides.Core.Library.OpenRequests.Files(["--updated-from", "0.1.0", "--update-failed", "2026.12.22.1"], Path.GetTempPath()));
 }

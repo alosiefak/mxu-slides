@@ -6,8 +6,10 @@ namespace MxU.Slides.Core.Updates;
 /// <summary>
 /// What the applier was asked to do: the command line the app starts it with,
 /// <c>MxUSlides.exe --apply-update --staging &lt;dir&gt; --target &lt;install&gt; --wait-pid &lt;pid&gt; --relaunch --from &lt;old&gt; --to &lt;new&gt;</c>.
+/// With <c>--go-back</c> it puts the previous version back instead: the staging folder is then made
+/// from "MxU Slides.previous" once the app has closed (so nothing moves while it's still running).
 /// </summary>
-public sealed record ApplyRequest(string Staging, string Install, int WaitPid, bool Relaunch, string UpdatesFolder, string FromVersion, string ToVersion)
+public sealed record ApplyRequest(string Staging, string Install, int WaitPid, bool Relaunch, string UpdatesFolder, string FromVersion, string ToVersion, bool GoBack = false)
 {
     public const string Flag = "--apply-update";
 
@@ -15,7 +17,7 @@ public sealed record ApplyRequest(string Staging, string Install, int WaitPid, b
     public IReadOnlyList<string> Arguments() =>
     [
         Flag, "--staging", Staging, "--target", Install, "--wait-pid", WaitPid.ToString(CultureInfo.InvariantCulture),
-        "--updates", UpdatesFolder, "--from", FromVersion, "--to", ToVersion, .. Relaunch ? new[] { "--relaunch" } : [],
+        "--updates", UpdatesFolder, "--from", FromVersion, "--to", ToVersion, .. Relaunch ? new[] { "--relaunch" } : [], .. GoBack ? new[] { "--go-back" } : [],
     ];
 
     /// <summary>The request in a command line, or null when it isn't the applier's (or is missing a part).</summary>
@@ -29,7 +31,7 @@ public sealed record ApplyRequest(string Staging, string Install, int WaitPid, b
         }
         if (Value("--staging") is not { } staging || Value("--target") is not { } target || Value("--updates") is not { } updates
             || !int.TryParse(Value("--wait-pid"), NumberStyles.None, CultureInfo.InvariantCulture, out var pid)) return null;
-        return new ApplyRequest(staging, target, pid, args.Contains("--relaunch"), updates, Value("--from") ?? "?", Value("--to") ?? "?");
+        return new ApplyRequest(staging, target, pid, args.Contains("--relaunch"), updates, Value("--from") ?? "?", Value("--to") ?? "?", args.Contains("--go-back"));
     }
 }
 
@@ -93,7 +95,8 @@ public static class UpdateRun
         IReadOnlyList<string> carried;
         try
         {
-            carried = UpdateApplier.Swap(request.Staging, request.Install, host.Say);
+            var staging = request.GoBack ? UpdateApplier.StageThePrevious(request.Install) : request.Staging;
+            carried = UpdateApplier.Swap(staging, request.Install, host.Say);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or UpdateException)
         {

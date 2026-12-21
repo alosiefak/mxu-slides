@@ -45,7 +45,8 @@ public static class OpenRequests
 
     /// <summary>
     /// The files among the command-line arguments: everything that isn't a switch ("--self-test"
-    /// and the folder after it are the self-test's, not a file to import), made a full path against
+    /// and the folder after it are the self-test's, not a file to import; "--updated-from 0.1.0"
+    /// is an update's), made a full path against
     /// the folder the new copy was started in, each once.
     /// </summary>
     public static IReadOnlyList<string> Files(IReadOnlyList<string> args, string workingFolder)
@@ -57,7 +58,9 @@ public static class OpenRequests
             if (arg.Length == 0) continue;
             if (arg.StartsWith("--", StringComparison.Ordinal))
             {
-                if (arg.Equals("--self-test", StringComparison.OrdinalIgnoreCase)) i++; // its folder
+                // Switches followed by a value: the self-test's folder, and the versions an update passes on (Core/Updates).
+                if (arg.Equals("--self-test", StringComparison.OrdinalIgnoreCase) || arg.Equals("--updated-from", StringComparison.OrdinalIgnoreCase)
+                    || arg.Equals("--update-failed", StringComparison.OrdinalIgnoreCase)) i++;
                 continue;
             }
             string full;

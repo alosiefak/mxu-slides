@@ -156,8 +156,7 @@ public sealed class UpdateFlowTests : IDisposable
         File.WriteAllBytes(zip, FakeUpdateFeed.MakeZip("2026.12.22.1"));
         UpdateRun.Run(new ApplyRequest(UpdateApplier.Stage(zip, install), install, 42, true, updates, "0.1.0", "2026.12.22.1"), new StandInHost(updates, true));
 
-        var staging = UpdateApplier.StageThePrevious(install);
-        var outcome = UpdateRun.Run(new ApplyRequest(staging, install, 42, true, updates, "2026.12.22.1", "0.1.0"), new StandInHost(updates, true));
+        var outcome = UpdateRun.Run(new ApplyRequest(UpdateApplier.StagingFor(install), install, 42, true, updates, "2026.12.22.1", "0.1.0", GoBack: true), new StandInHost(updates, true));
 
         Assert.Equal(ApplyOutcome.Updated, outcome);
         Assert.Equal("stand-in app 0.1.0", Exe(install));

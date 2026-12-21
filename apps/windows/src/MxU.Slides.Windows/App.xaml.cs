@@ -21,6 +21,8 @@ public partial class App : Application
         base.OnStartup(e);
         // Started as the scripture spotter's speech recognizer (no window, no library): do that and go.
         if (MxU.Slides.Assistant.Spotting.SpeechWorker.RunIfAsked(e.Args)) Environment.Exit(0);
+        // Started as the updater (--apply-update): only its small window, no library (Infrastructure/AppUpdates.cs).
+        if (AppUpdates.RunApplierIfAsked(this, e.Args)) return;
         // A self-test runs only on a throwaway library (Infrastructure/AppStartup.cs).
         if (AppStartup.RefusesUnsafeSelfTest(e.Args))
         {
@@ -57,7 +59,7 @@ public partial class App : Application
         Directory.CreateDirectory(AppPaths.LocalRoot);
         RecoveredFromCrash = File.Exists(AppPaths.RunningMarker);
         File.WriteAllText(AppPaths.RunningMarker, DateTime.Now.ToString("O"));
-        Log.Info($"MxU Slides {typeof(App).Assembly.GetName().Version} starting{(RecoveredFromCrash ? " after an unexpected exit" : "")}");
+        Log.Info($"MxU Slides {AppUpdates.ThisVersion} starting{(RecoveredFromCrash ? " after an unexpected exit" : "")}");
 
         // The small "Opening your library…" window goes up now, before the library is read:
         // a start-up must never be a silent wait (Views/OpeningWindow.cs).

@@ -79,7 +79,7 @@ public sealed class UpdateClient : IDisposable
         // Already fetched (an earlier Update now that was refused later, say): use it if it checks out.
         if (File.Exists(file))
         {
-            if (await Task.Run(() => VerifyProblem(file, manifest.Size, manifest.Sha256), cancel).ConfigureAwait(false) is null) return file;
+            if (await OwnThread(() => VerifyProblem(file, manifest.Size, manifest.Sha256)).ConfigureAwait(false) is null) return file;
             File.Delete(file);
         }
         var have = File.Exists(part) ? new FileInfo(part).Length : 0;
@@ -116,7 +116,7 @@ public sealed class UpdateClient : IDisposable
             }
         }
         File.Move(part, file, overwrite: true);
-        if (await Task.Run(() => VerifyProblem(file, manifest.Size, manifest.Sha256), cancel).ConfigureAwait(false) is { } problem)
+        if (await OwnThread(() => VerifyProblem(file, manifest.Size, manifest.Sha256)).ConfigureAwait(false) is { } problem)
         {
             File.Delete(file);
             throw new UpdateException($"The download didn't match the release ({problem}), so it was deleted and nothing was changed. Try again later.");
@@ -134,6 +134,10 @@ public sealed class UpdateClient : IDisposable
         var hash = Convert.ToHexStringLower(SHA256.HashData(stream));
         return string.Equals(hash, sha256.Trim(), StringComparison.OrdinalIgnoreCase) ? null : "wrong SHA-256 fingerprint";
     }
+
+    // Hashing 200 MB takes a few seconds: on a thread of its own, leaving the shared pool (which show timing keeps clear of) alone.
+    private static Task<string?> OwnThread(Func<string?> work) =>
+        Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
     /// <summary>A GET that follows redirects itself, refusing any hop the source doesn't allow.</summary>
     private async Task<HttpResponseMessage> SendAsync(Uri url, long? from, CancellationToken cancel, bool json)

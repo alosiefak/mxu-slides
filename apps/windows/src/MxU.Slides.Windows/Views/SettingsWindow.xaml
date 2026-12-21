@@ -187,8 +187,8 @@
         <v:LibrarySyncSection xmlns:v="clr-namespace:MxU.Slides.Windows.Views" />
         <!-- Backups (automatic and by hand, restore), diagnostics, Check this PC, the welcome guide (Views/LibraryCareSection.cs). -->
         <v:LibraryCareSection xmlns:v="clr-namespace:MxU.Slides.Windows.Views" />
-        <!-- About: the version and the bundled fonts' credits and licence (Views/AboutSection.cs). -->
-        <v:AboutSection xmlns:v="clr-namespace:MxU.Slides.Windows.Views" />
+        <!-- About: the version, the automatic update check, and the bundled fonts' credits and licence (Views/AboutSection.cs). -->
+        <v:AboutSection xmlns:v="clr-namespace:MxU.Slides.Windows.Views" x:Name="AboutPanel" />
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
             <Button Content="Cancel" IsCancel="True" Margin="0,0,8,0" MinWidth="90" />
