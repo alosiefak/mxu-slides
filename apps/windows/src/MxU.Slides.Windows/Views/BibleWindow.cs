@@ -61,6 +61,7 @@ public sealed class BibleWindow : Window
     // What the list and strip were last drawn from, so a change of live marks doesn't rebuild them.
     private object? drawnRows;
     private object? drawnPages;
+    private Core.Scene.RenderScene? presented; // the scene the large preview last drew
     private bool updating;
 
     private BibleWindow(Window owner, MainViewModel main)
@@ -297,6 +298,7 @@ public sealed class BibleWindow : Window
 
     private void Redraw()
     {
+        using var _ = Infrastructure.UiWork.Doing("Bible window: drawing the passage");
         updating = true;
         try
         {
@@ -542,7 +544,13 @@ public sealed class BibleWindow : Window
             frame.BorderBrush = tile.IsLive ? EditorKit.Res<Brush>("Live") : tile.IsSelected ? EditorKit.Res<Brush>("Accent") : Brushes.Transparent;
         }
         if (strip.SelectedItem is not null) strip.ScrollIntoView(strip.SelectedItem);
-        preview.Present(model.PreviewScene, SceneTransition.Cut);
+        // Drawn again only when it's another slide: the window redraws for every live mark and
+        // status line, and drawing the same scripture slide again each time is all waste.
+        if (!ReferenceEquals(presented, model.PreviewScene))
+        {
+            presented = model.PreviewScene;
+            preview.Present(presented, SceneTransition.Cut);
+        }
         previewLabel.Text = model.PreviewedResult is { } result ? $"Preview · {result}"
             : model.Pages.Count == 0 ? "Preview"
             : $"Preview · slide {model.SelectedPage + 1} of {model.Pages.Count}{(model.Pages[model.SelectedPage].IsLive ? " · on screen" : "")}";
@@ -550,13 +558,27 @@ public sealed class BibleWindow : Window
         strip.Visibility = model.Pages.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    // A tile in the strip. Its picture is drawn only while the tile is on screen: a whole chapter
+    // the spotter heard ("John 3") is 50 slides, and drawing every one at once held the UI thread
+    // for most of a second each time (the strip shows four or five). Off screen it's a blank box.
     private ListBoxItem PageView(PageTile page)
     {
+        // The picture goes in and out of a holder that always stays: swapping a panel's child in
+        // the middle of WPF's Loaded broadcast throws ("Specified index is already in use").
+        var holder = new Border { Width = 128, Height = 72 };
         var stack = new StackPanel();
-        stack.Children.Add(new SceneView { StaticScene = page.Scene, PlaysVideo = false, Width = 128, Height = 72, Media = main.Media });
+        stack.Children.Add(holder);
         stack.Children.Add(new TextBlock { Text = page.Reference, FontSize = 9, Foreground = EditorKit.Res<Brush>("FaintText"), TextTrimming = TextTrimming.CharacterEllipsis, Width = 128, Margin = new Thickness(0, 2, 0, 0) });
         var frame = new Border { Child = stack, Tag = page, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(4), Padding = new Thickness(1) };
-        return new ListBoxItem { Content = frame, Padding = new Thickness(2), Margin = new Thickness(0, 0, 4, 0), ToolTip = page.Reference };
+        var item = new ListBoxItem { Content = frame, Padding = new Thickness(2), Margin = new Thickness(0, 0, 4, 0), ToolTip = page.Reference };
+        item.Loaded += (_, _) =>
+        {
+            if (holder.Child is SceneView) return;
+            holder.Child = new SceneView { StaticScene = page.Scene, PlaysVideo = false, Width = 128, Height = 72, Media = main.Media };
+        };
+        // Scrolled out of the strip or replaced: the picture goes (a view taken off screen lets its drawing go anyway).
+        item.Unloaded += (_, _) => holder.Child = null;
+        return item;
     }
 
     private void DrawLive()

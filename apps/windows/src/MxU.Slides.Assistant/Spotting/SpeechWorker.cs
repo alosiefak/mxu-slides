@@ -61,6 +61,10 @@ public static class SpeechWorker
         var engine = Array.IndexOf(args, WhisperWorker.EngineSwitch) is var n && n >= 0 && n + 1 < args.Length ? SpeechEngines.Parse(args[n + 1]) : SpeechEngine.Windows;
         var m = Array.IndexOf(args, WhisperWorker.ModelSwitch);
         var model = m >= 0 && m + 1 < args.Length ? args[m + 1] : null;
+        var g = Array.IndexOf(args, WhisperWorker.GpuSwitch);
+        var gpu = !(g >= 0 && g + 1 < args.Length && args[g + 1] == "off");
+        var t = Array.IndexOf(args, WhisperWorker.ThreadsSwitch);
+        int? threads = t >= 0 && t + 1 < args.Length && int.TryParse(args[t + 1], System.Globalization.CultureInfo.InvariantCulture, out var count) && count is > 0 and <= 64 ? count : null;
         var worker = new Thread(() =>
         {
             var input = wav is null ? Console.OpenStandardInput() : null;
@@ -68,7 +72,14 @@ public static class SpeechWorker
             // Windows' recognizer listens to the same sound instead, and the app is told why.
             if (engine == SpeechEngine.Whisper && model is not null)
             {
-                if (WhisperWorker.Run(model, wav, input, output, CancellationToken.None, out var problem)) return;
+                if (WhisperWorker.Run(model, wav, input, output, CancellationToken.None, out var problem, gpu, threads)) return;
+                // The graphics card's build is loaded in this process now and can't be swapped
+                // for the processor's, so the app is asked to start a processor-only worker.
+                if (gpu && Whisper.net.LibraryLoader.RuntimeOptions.LoadedLibrary == Whisper.net.LibraryLoader.RuntimeLibrary.Vulkan)
+                {
+                    output.WriteLine(JsonSerializer.Serialize(new { t = "nogpu", message = problem }));
+                    return;
+                }
                 output.WriteLine(JsonSerializer.Serialize(new { t = "note", message = $"Whisper couldn't start ({problem}), so Windows' recognizer is listening." }));
             }
             Run(wav, input, output, CancellationToken.None, referencesToo: wav is null);

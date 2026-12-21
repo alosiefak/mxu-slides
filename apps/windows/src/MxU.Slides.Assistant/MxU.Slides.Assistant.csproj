@@ -25,6 +25,9 @@
     <PackageReference Include="Whisper.net" Version="1.9.6" />
     <!-- MIT. whisper.cpp built for the processor (no GPU): four native DLLs per platform. -->
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" />
+    <!-- MIT. whisper.cpp built for the graphics card through Vulkan (any recent NVIDIA, AMD or
+         Intel driver has it). Used when it loads; otherwise the processor build above is. -->
+    <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.6" />
   </ItemGroup>
 
   <ItemGroup>

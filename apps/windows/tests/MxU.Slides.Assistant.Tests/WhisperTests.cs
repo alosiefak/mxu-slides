@@ -310,4 +310,24 @@ public sealed class WhisperTests
             File.Delete(wav);
         }
     }
+
+    // MARK: Which graphics card (fix of 2026-12-21)
+
+    [Fact]
+    public void WhisperGoesOnTheDedicatedCardNotTheProcessorsOwnChip()
+    {
+        // The church laptop's list, in Vulkan's order: the Intel chip first.
+        VulkanDevices.Device[] laptop = [new(0, "Intel(R) UHD Graphics", Dedicated: false), new(1, "NVIDIA GeForce GTX 1650 with Max-Q Design", Dedicated: true)];
+        Assert.Equal(1, VulkanDevices.Best(laptop)?.Index);
+        // Only the Intel chip (the cheap volunteer laptop): Whisper stays on the processor, which is faster there.
+        Assert.Null(VulkanDevices.Best([laptop[0]]));
+        Assert.Null(VulkanDevices.Best([]));
+    }
+
+    [Fact]
+    public void ListingTheCardsNeverThrows()
+    {
+        // On a PC without a Vulkan driver the list is empty; with one, each card has a name.
+        Assert.All(VulkanDevices.List(), card => Assert.False(string.IsNullOrWhiteSpace(card.Name)));
+    }
 }

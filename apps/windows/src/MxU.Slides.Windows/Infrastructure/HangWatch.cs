@@ -33,6 +33,7 @@ internal sealed class HangWatch : IDisposable
     private readonly Thread thread;
     private volatile bool done;
     private DateTime lastStacks = DateTime.MinValue;
+    private string? seen; // what UiWork said the UI thread was doing while the ping waited
 
     private HangWatch(Dispatcher dispatcher, bool captureStacks)
     {
@@ -65,10 +66,13 @@ internal sealed class HangWatch : IDisposable
                     // Normal priority, like any other job: a long queue of work counts as a hitch too.
                     dispatcher.BeginInvoke(Answered, DispatcherPriority.Normal);
                     happened = null;
+                    seen = null;
                 }
                 else
                 {
                     happened = detector.Check(Now);
+                    // Still waiting: note what the UI thread is labelled as doing (UiWork.cs), for the log line.
+                    if (UiWork.Current is { } doing) seen = doing;
                 }
             }
             if (happened is HangDetector.Event.HangBegan) OnHang();
@@ -83,7 +87,9 @@ internal sealed class HangWatch : IDisposable
         switch (happened)
         {
             case HangDetector.Event.Hitch hitch:
-                Log.Info(PerfLineLimiter.Annotate($"UI thread blocked {hitch.Blocked.TotalMilliseconds:0} ms", hitch.Dropped));
+                string? during;
+                lock (gate) during = seen;
+                Log.Info(PerfLineLimiter.Annotate($"UI thread blocked {hitch.Blocked.TotalMilliseconds:0} ms{(during is null ? "" : $" (during: {during})")}", hitch.Dropped));
                 break;
             case HangDetector.Event.HangEnded ended:
                 Log.Warn($"The UI thread answered again after {ended.Lasted.TotalSeconds:0.0} s");

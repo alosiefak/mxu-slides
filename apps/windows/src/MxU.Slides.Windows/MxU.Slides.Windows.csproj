@@ -55,6 +55,9 @@
     <ItemGroup>
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
           Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').EndsWith('whisper.dll')) And !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Contains('$(RuntimeIdentifier)'))" />
+      <!-- The graphics-card build (Whisper.net.Runtime.Vulkan) brings Linux copies too (75 MB): not for Windows. -->
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+          Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').EndsWith('-whisper.so')) Or $([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').EndsWith('libwhisper.so'))" />
       <ResolvedFileToPublish Update="@(ResolvedFileToPublish)" ExcludeFromSingleFile="true"
           Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').EndsWith('whisper.dll'))" />
     </ItemGroup>

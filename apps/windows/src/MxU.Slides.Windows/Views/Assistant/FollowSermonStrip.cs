@@ -132,6 +132,7 @@ public sealed class FollowSermonStrip : UserControl
 
     private void Draw()
     {
+        using var _ = Infrastructure.UiWork.Doing("Follow the sermon: drawing the strip");
         follow.IsChecked = model.FollowingSermon;
         auto.IsChecked = model.FollowAutoShow;
         options.Visibility = model.FollowingSermon ? Visibility.Visible : Visibility.Collapsed;

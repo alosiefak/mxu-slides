@@ -36,6 +36,11 @@ public sealed class SpottingTests
     // What Windows' dictation really wrote for "John three sixteen": chapter and verse run together.
     [InlineData("data we will read john 316", "John 3:16")]
     [InlineData("hebrews 1223", "Hebrews 12:23")]
+    // What Whisper really wrote for "Philippians four thirteen" (2026-12-21) and "Romans eight twenty eight".
+    [InlineData("Philippians 4-13 is not about winning a football match.", "Philippians 4:13")]
+    [InlineData("Paul writes in Romans 8.28 that all things work together", "Romans 8:28")]
+    [InlineData("Proverbs 3 5 says trust with all your heart", "Proverbs 3:5")]
+    [InlineData("and Mecha 6 verse 8 is the question", "Micah 6:8")]
     public void AReferenceSpokenOutrightIsFound(string heard, string expected)
     {
         Assert.Equal(expected, First(heard));
@@ -193,7 +198,8 @@ public sealed class SpottingTests
     public void TheReferenceGrammarIsBelievedOverDictationForTheSameWords()
     {
         // What the two recognizers really produced for "Romans chapter eight verse twenty eight".
-        var spotter = new ScriptureSpotter(() => Kjv);
+        // (No waiting for a verse after a whole chapter here: this is about the two recognizers.)
+        var spotter = new ScriptureSpotter(() => Kjv) { ChapterWait = TimeSpan.Zero };
         spotter.Hear(Said("turn with me to romans chapter eight 1st 28", 2.57), Cancel);
         Assert.Equal("Romans 8", Assert.Single(spotter.Spots).Display);
 
@@ -218,6 +224,94 @@ public sealed class SpottingTests
 
             Assert.Equal("John 3:16", Assert.Single(spotter.Spots).Display);
         }
+    }
+
+    // MARK: A whole chapter waits a moment for its verse (2026-12-21: "John chapter three … verse
+    // sixteen" was offered as the whole of John 3, 51 slides, because Whisper heard two sentences)
+
+    [Fact]
+    public void AVerseSaidAfterAPauseIsOfferedInsteadOfTheWholeChapter()
+    {
+        var spotter = new ScriptureSpotter(() => Kjv);
+        var seen = new List<Spot>();
+        spotter.Spotted += seen.Add;
+
+        spotter.Hear(Said("Turn with me to Ephesians chapter two.", 10), Cancel);
+        Assert.Empty(seen); // waiting for what comes next
+        spotter.Hear(Said("Verse eight.", 12), Cancel);
+
+        var spot = Assert.Single(seen);
+        Assert.Equal("Ephesians 2:8", spot.Display);
+        Assert.Equal(TimeSpan.FromSeconds(10), spot.At); // when the passage began to be named
+        Assert.Equal("Ephesians 2:8", Assert.Single(spotter.Spots).Display);
+    }
+
+    [Theory]
+    [InlineData("Hebrews chapter eleven,", "verses one to three.", "Hebrews 11:1–3")]
+    [InlineData("And Micah chapter six,", "verse eight, is the question.", "Micah 6:8")]
+    [InlineData("John chapter three", "sixteen", "John 3:16")]
+    public void TheVerseCanComeInTheNextSentenceInSeveralWays(string first, string next, string expected)
+    {
+        var spotter = new ScriptureSpotter(() => Kjv);
+        spotter.Hear(Said(first, 5), Cancel);
+        spotter.Hear(Said(next, 7), Cancel);
+
+        Assert.Equal(expected, Assert.Single(spotter.Spots).Display);
+    }
+
+    [Fact]
+    public void AWholeChapterIsStillOfferedWhenNoVerseFollows()
+    {
+        var spotter = new ScriptureSpotter(() => Kjv);
+        spotter.Hear(Said("We are reading the whole of Luke chapter fifteen", 30), Cancel);
+        spotter.Hear(Said("it has three lost things in it", 33), Cancel);
+
+        Assert.Equal("Luke 15", Assert.Single(spotter.Spots).Display);
+    }
+
+    [Fact]
+    public void AWholeChapterSaidLastIsOfferedOnceItsWaitIsOver()
+    {
+        var spotter = new ScriptureSpotter(() => Kjv) { ChapterWait = TimeSpan.FromMilliseconds(50) };
+        using var offered = new ManualResetEventSlim();
+        spotter.Spotted += _ => offered.Set();
+
+        spotter.Hear(Said("psalm twenty three", 3), Cancel);
+
+        Assert.True(offered.Wait(TimeSpan.FromSeconds(10), Cancel));
+        Assert.Equal("Psalm 23", Assert.Single(spotter.Spots).Display);
+    }
+
+    [Fact]
+    public void TheGrammarsVerseSettlesAChapterDictationHeldBack()
+    {
+        var spotter = new ScriptureSpotter(() => Kjv) { ChapterWait = TimeSpan.FromMilliseconds(50) };
+        spotter.Hear(Said("turn with me to romans chapter eight", 2.5), Cancel);
+        spotter.Hear(Said("Romans 8:28", 2.6, grammar: true, confidence: 0.9), Cancel);
+        Thread.Sleep(200); // the held chapter's wait has passed: nothing more comes
+
+        Assert.Equal("Romans 8:28", Assert.Single(spotter.Spots).Display);
+    }
+
+    [Fact]
+    public void StoppingDropsAChapterStillWaiting()
+    {
+        var spotter = new ScriptureSpotter(() => Kjv) { ChapterWait = TimeSpan.FromMilliseconds(50) };
+        spotter.Hear(Said("psalm twenty three", 3), Cancel);
+        spotter.Flush(offer: false);
+        Thread.Sleep(200);
+
+        Assert.Empty(spotter.Spots);
+    }
+
+    [Fact]
+    public void AnHourOfReferencesKeepsOnlyTheRecentOnes()
+    {
+        var spotter = new ScriptureSpotter(() => Kjv);
+        for (var i = 1; i <= 200; i++) spotter.Hear(Said($"Genesis {i % 50 + 1} verse {i / 50 + 1}", i * 20), Cancel);
+
+        Assert.Equal(ScriptureSpotter.Kept, spotter.Spots.Count);
+        Assert.Equal("Genesis 1:5", spotter.Spots[^1].Display); // the newest is kept
     }
 
     [Fact]
