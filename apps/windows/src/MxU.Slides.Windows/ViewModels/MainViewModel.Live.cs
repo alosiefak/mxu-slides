@@ -418,6 +418,7 @@ public sealed partial class MainViewModel
         try
         {
             WireLooks();
+            PlanStream(); // Phase 23: what the stream and the church screens do with what is live
             Show.Pager ??= TextLayout.Pager;
             Show.PageTurn = PageTurn();
             var looks = SyncLooks();

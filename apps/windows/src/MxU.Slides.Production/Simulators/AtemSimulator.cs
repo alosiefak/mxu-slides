@@ -295,13 +295,22 @@ public sealed class AtemSimulator : IDisposable
             socket.SendTo(request, from);
             return;
         }
+        var answers = new List<byte[]>();
         if (seen.Add(packetId))
-            foreach (var command in Split(packet.AsSpan(12).ToArray())) Commands.Enqueue(command);
+        {
+            foreach (var command in Split(packet.AsSpan(12).ToArray()))
+            {
+                Commands.Enqueue(command);
+                // A real switcher reports a keyer it put on or off air: so does this one.
+                if (command.Item1 == "CKOn" && command.Item2.Length >= 3) answers.Add(Command("KeOn", [command.Item2[0], command.Item2[1], command.Item2[2], 0]));
+            }
+        }
         var ack = new byte[12];
         BinaryPrimitives.WriteUInt16BigEndian(ack, (ushort)((Ack << 11) | 12));
         BinaryPrimitives.WriteUInt16BigEndian(ack.AsSpan(2), SwitcherSession);
         BinaryPrimitives.WriteUInt16BigEndian(ack.AsSpan(4), packetId);
         socket.SendTo(ack, from);
+        foreach (var answer in answers) SendReliable(answer);
     }
 
     /// <summary>Sends a numbered packet and keeps it until the client acks it. Called with the lock held.</summary>

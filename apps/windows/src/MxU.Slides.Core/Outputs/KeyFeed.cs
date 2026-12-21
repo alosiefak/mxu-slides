@@ -19,6 +19,13 @@ public enum KeyFeedMode
 
     /// <summary>Words and overlays over pure green, for a chroma key.</summary>
     Green,
+
+    /// <summary>
+    /// Words and overlays over pure blue, for a chroma key (Phase 23, the stream output). Blue is the
+    /// stream's recommended colour: the church logo has green in it, and a chroma key on green would
+    /// punch holes in it.
+    /// </summary>
+    Blue,
 }
 
 /// <summary>
@@ -42,10 +49,14 @@ public static class KeyFeeds
     /// <summary>Pure green: red 0, green 255, blue 0.</summary>
     public static readonly SceneColor Green = new(0, 1, 0);
 
+    /// <summary>Pure blue: red 0, green 0, blue 255.</summary>
+    public static readonly SceneColor Blue = new(0, 0, 1);
+
     public static string? Raw(this KeyFeedMode mode) => mode switch
     {
         KeyFeedMode.Black => "black",
         KeyFeedMode.Green => "green",
+        KeyFeedMode.Blue => "blue",
         _ => null,
     };
 
@@ -54,6 +65,7 @@ public static class KeyFeeds
     {
         "black" => KeyFeedMode.Black,
         "green" => KeyFeedMode.Green,
+        "blue" => KeyFeedMode.Blue,
         _ => KeyFeedMode.Off,
     };
 
@@ -61,6 +73,7 @@ public static class KeyFeeds
     {
         KeyFeedMode.Black => "Over black (for a luma key)",
         KeyFeedMode.Green => "Over green (for a chroma key)",
+        KeyFeedMode.Blue => "Over blue (for a chroma key)",
         _ => "Off",
     };
 
@@ -69,6 +82,7 @@ public static class KeyFeeds
     {
         KeyFeedMode.Black => SceneColor.Black,
         KeyFeedMode.Green => Green,
+        KeyFeedMode.Blue => Blue,
         _ => null,
     };
 

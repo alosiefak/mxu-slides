@@ -28,6 +28,9 @@ public sealed partial class OverlayTileViewModel(Overlay overlay, RenderScene pr
     [ObservableProperty]
     public partial bool IsLive { get; set; }
 
+    /// <summary>Church / Stream / Both (Phase 23).</summary>
+    public AudienceChip Audience { get; } = new(overlay.Id);
+
     public static RenderScene PreviewScene(Overlay overlay)
     {
         var scene = new RenderScene(SceneSize.Hd, new SceneColor(0.10, 0.10, 0.11));

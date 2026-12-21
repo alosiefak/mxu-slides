@@ -19,6 +19,7 @@ public sealed class AtemState
     private readonly Dictionary<int, string> macros = [];
     private readonly Dictionary<int, int> program = [];
     private readonly Dictionary<int, int> preview = [];
+    private readonly Dictionary<(int MixEffect, int Keyer), bool> upstreamKeys = [];
 
     private string? productName;
     private (int Major, int Minor)? version;
@@ -79,6 +80,12 @@ public sealed class AtemState
         lock (gate) return preview.TryGetValue(mixEffect, out var source) ? source : null;
     }
 
+    /// <summary>Whether an upstream keyer is on air (both count from 0), if the switcher has said ("KeOn").</summary>
+    public bool? UpstreamKeyOnAir(int mixEffect, int keyer)
+    {
+        lock (gate) return upstreamKeys.TryGetValue((mixEffect, keyer), out var on) ? on : null;
+    }
+
     /// <summary>A source's name, or null when the switcher hasn't said.</summary>
     public string? InputName(int source)
     {
@@ -94,6 +101,7 @@ public sealed class AtemState
             macros.Clear();
             program.Clear();
             preview.Clear();
+            upstreamKeys.Clear();
             productName = null;
             version = null;
             initComplete = false;
@@ -136,6 +144,10 @@ public sealed class AtemState
                     break;
                 case "PrvI" when data.Length >= 4:
                     preview[data[0]] = BinaryPrimitives.ReadUInt16BigEndian(data[2..]);
+                    break;
+                case "KeOn" when data.Length >= 3:
+                    // Upstream keyer on air: M/E, keyer, on.
+                    upstreamKeys[(data[0], data[1])] = data[2] != 0;
                     break;
                 case "InCm":
                     initComplete = true;

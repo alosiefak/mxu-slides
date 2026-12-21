@@ -39,6 +39,12 @@ public sealed partial class OutputConfiguration
     public AnimatedScene KeyedProgram(OutputFeed feed, AnimatedScene scene, Func<string, AnimatedScene?>? looks = null)
     {
         var mode = KeyFeed(feed);
+        // Phase 23: with a stream set up, the stream screen follows its rules and the church screens
+        // leave out what is the stream's alone (OutputConfiguration.Stream.cs).
+        if (StreamTreatment(feed, out var isStream) is { } treatment)
+            return isStream
+                ? StreamProgram(feed, scene, looks, treatment, mode)
+                : StreamTreatments.Church(mode == KeyFeedMode.Off ? Program(feed, scene, looks) : KeyFeeds.Apply(Program(feed, KeyFeeds.Apply(scene, mode), looks), mode), treatment);
         return mode == KeyFeedMode.Off
             ? Program(feed, scene, looks)
             : KeyFeeds.Apply(Program(feed, KeyFeeds.Apply(scene, mode), looks), mode);
