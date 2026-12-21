@@ -170,6 +170,9 @@ public static partial class SpokenScripture
             }
             return null;
         }
+        // Whisper writes "Philippians four thirteen" as "Philippians 4-13", which typed would be
+        // chapters 4 to 13. Nobody says a run of chapters that way, so it is chapter and verse.
+        if (tail is [var chapterNumber, "-", var verseNumber] && IsNumber(chapterNumber) && IsNumber(verseNumber)) tail = [chapterNumber, ":", verseNumber];
         // "Psalm one nineteen" is heard as 1 and 19: only the Psalms run past a hundred.
         if (book.Chapters > 100 && tail.Count >= 2 && tail[0] == "1" && tail[1].Length == 2 && int.Parse(tail[1], CultureInfo.InvariantCulture) <= book.Chapters - 100)
             tail = [$"1{tail[1]}", .. tail.Skip(2)];

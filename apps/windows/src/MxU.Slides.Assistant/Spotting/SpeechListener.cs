@@ -30,18 +30,24 @@ public sealed class SpeechListener : IDisposable
     private double carry; // where the next 16 kHz sample falls between two input samples
     private volatile bool stopped;
     private volatile bool ready;
+    private string? gpuProblem;
     private string? wav;
     private readonly string? model;
 
     /// <param name="exe">The app's own .exe (<c>Environment.ProcessPath</c>): it runs itself with the worker's switch.</param>
     /// <param name="engine">Which recognizer the worker runs (Phase 20).</param>
     /// <param name="model">Whisper's model file, for <see cref="SpeechEngine.Whisper"/>.</param>
-    public SpeechListener(string exe, SpeechEngine engine = SpeechEngine.Windows, string? model = null)
+    /// <param name="gpu">Whisper tries the graphics card first (and the processor if that fails); false for the processor only.</param>
+    public SpeechListener(string exe, SpeechEngine engine = SpeechEngine.Windows, string? model = null, bool gpu = true)
     {
         this.exe = exe;
         Engine = model is null ? SpeechEngine.Windows : engine;
         this.model = model;
+        Gpu = gpu;
     }
+
+    /// <summary>True while Whisper may use the graphics card; false once it couldn't, or when asked not to.</summary>
+    public bool Gpu { get; private set; }
 
     /// <summary>The recognizer running now: Whisper becomes Windows when it couldn't start.</summary>
     public SpeechEngine Engine { get; private set; }
@@ -115,6 +121,11 @@ public sealed class SpeechListener : IDisposable
             start.ArgumentList.Add(SpeechEngines.Id(SpeechEngine.Whisper));
             start.ArgumentList.Add(WhisperWorker.ModelSwitch);
             start.ArgumentList.Add(model);
+            if (!Gpu)
+            {
+                start.ArgumentList.Add(WhisperWorker.GpuSwitch);
+                start.ArgumentList.Add("off");
+            }
         }
         process = Process.Start(start) ?? throw new InvalidOperationException("The speech recognizer didn't start.");
         // Below normal: when the PC is busy, the outputs' threads get the processor first.
@@ -224,6 +235,10 @@ public sealed class SpeechListener : IDisposable
                         (paceAudio, paceWork, Dropped) = (paceAudio + audio, paceWork + work, message.GetProperty("dropped").GetInt32());
                         Paced?.Invoke(audio, work, Dropped);
                         break;
+                    case "nogpu":
+                        // Whisper couldn't start on the graphics card; the worker ends, and one on the processor starts below.
+                        gpuProblem = message.TryGetProperty("message", out var why) ? why.GetString() : null;
+                        break;
                     case "note":
                         // The worker couldn't load Whisper and is listening with Windows' recognizer.
                         Engine = SpeechEngine.Windows;
@@ -243,6 +258,20 @@ public sealed class SpeechListener : IDisposable
         SampleCpu();
         Exited?.Invoke(ExitCode(worker));
         if (stopped) return;
+        // Whisper on the graphics card couldn't load, or its native code died before it was
+        // ready: try Whisper on the processor before giving up on Whisper.
+        if (Engine == SpeechEngine.Whisper && !ready && Gpu)
+        {
+            Gpu = false;
+            Noted?.Invoke($"Whisper couldn't use the graphics card{(gpuProblem is { Length: > 0 } p ? $" ({p})" : "")}, so it is using the processor.");
+            try
+            {
+                worker.Dispose();
+                Launch();
+                return;
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        }
         // Whisper's native code died before it was ready (a crash in loading, say): start a
         // Windows worker in its place, so the operator still has a listener.
         if (SpeechEngines.RetryWithWindows(Engine, ready))

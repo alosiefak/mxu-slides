@@ -265,6 +265,7 @@ public sealed partial class MainViewModel
         spotterClock = null;
         spotterCancel?.Cancel();
         spotterCancel = null;
+        spotter?.Flush(offer: false); // a chapter still waiting for its verse is dropped with the listening
         spotterSound?.Dispose();
         spotterSound = null;
         if (spotterEars is { } ears && spotterLog is { } log)

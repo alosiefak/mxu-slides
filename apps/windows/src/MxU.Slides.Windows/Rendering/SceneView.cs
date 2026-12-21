@@ -183,7 +183,18 @@ public sealed partial class SceneView : FrameworkElement
         SnapsToDevicePixels = false;
         ClipToBounds = true;
         if (DefaultMedia is not null) Media = DefaultMedia;
-        Unloaded += (_, _) => ReleaseAll();
+        Unloaded += (_, _) =>
+        {
+            ReleaseAll();
+            // Taken off screen: it has nothing to redraw, so it stops listening to the hub (and
+            // listens again if it comes back). See MediaListener.
+            mediaListener?.Stop();
+            mediaListener = null;
+        };
+        Loaded += (_, _) =>
+        {
+            if (media is not null) mediaListener ??= new MediaListener(this, media);
+        };
         // The first view made (a thumbnail, at start-up) sets the transition shaders compiling on a thread of their own.
         TransitionShaders.WarmUp();
     }
@@ -197,10 +208,40 @@ public sealed partial class SceneView : FrameworkElement
         get => media;
         set
         {
-            if (media is not null) media.MediaReady -= OnMediaReady;
+            mediaListener?.Stop();
             media = value;
-            if (media is not null) media.MediaReady += OnMediaReady;
+            mediaListener = media is null ? null : new MediaListener(this, media);
         }
+    }
+
+    private MediaListener? mediaListener;
+
+    /// <summary>
+    /// The view's ear on the hub's MediaReady (an image decoded, a video opened: redraw). The hub
+    /// lives as long as the app, so a view it held directly could never be freed: every thumbnail
+    /// ever made (the Bible window made one per slide for each passage the scripture spotter
+    /// offered) stayed in memory, and every MediaReady went to all of them. This holds the view
+    /// weakly instead, and takes itself off the hub once the view has gone.
+    /// </summary>
+    private sealed class MediaListener
+    {
+        private readonly WeakReference<SceneView> view;
+        private readonly MediaHub hub;
+
+        public MediaListener(SceneView owner, MediaHub hub)
+        {
+            view = new WeakReference<SceneView>(owner);
+            this.hub = hub;
+            hub.MediaReady += OnReady;
+        }
+
+        private void OnReady(string mediaId)
+        {
+            if (view.TryGetTarget(out var owner)) owner.OnMediaReady(mediaId);
+            else Stop();
+        }
+
+        public void Stop() => hub.MediaReady -= OnReady;
     }
 
     /// <summary>When false (thumbnails, editor), videos draw as a still placeholder and no players start.</summary>

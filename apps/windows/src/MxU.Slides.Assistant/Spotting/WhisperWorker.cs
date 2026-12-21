@@ -29,6 +29,12 @@ public static class WhisperWorker
     /// <summary>After <see cref="SpeechWorker.Switch"/>: Whisper's model file.</summary>
     public const string ModelSwitch = "--model";
 
+    /// <summary>After <see cref="SpeechWorker.Switch"/>: "off" keeps Whisper on the processor (the graphics card is tried first otherwise).</summary>
+    public const string GpuSwitch = "--gpu";
+
+    /// <summary>After <see cref="SpeechWorker.Switch"/>: how many processor threads Whisper uses (for measuring; <see cref="Threads"/> otherwise).</summary>
+    public const string ThreadsSwitch = "--threads";
+
     /// <summary>Live, at most this many pieces wait for Whisper; past it, the oldest is dropped.</summary>
     public const int MostWaiting = 2;
 
@@ -41,26 +47,46 @@ public static class WhisperWorker
 
     public static int Threads => Math.Clamp(Environment.ProcessorCount / 2, 2, 6);
 
+    /// <summary>The graphics card Whisper was put on (in this worker), or null on the processor.</summary>
+    public static string? Device { get; private set; }
+
     /// <summary>
     /// Loads the model and listens until the sound ends. Returns false, having written nothing,
     /// when Whisper can't be loaded (<paramref name="problem"/> says why): the caller then uses
     /// Windows' recognizer on the same, still unread, sound.
     /// </summary>
     /// <param name="wav">A .wav file to transcribe (16 kHz, 16-bit, one channel); null to listen to <paramref name="input"/>.</param>
-    public static bool Run(string model, string? wav, Stream? input, TextWriter output, CancellationToken cancel, out string? problem)
+    /// <param name="gpu">
+    /// True to try the graphics card first (the Vulkan build of whisper.cpp), falling back to the
+    /// processor build when it won't load (no Vulkan driver, no card). False for the processor only.
+    /// </param>
+    public static bool Run(string model, string? wav, Stream? input, TextWriter output, CancellationToken cancel, out string? problem, bool gpu = true, int? threads = null)
     {
         WhisperFactory factory;
         WhisperProcessor processor;
         try
         {
             if (SpeechEngines.ModelProblem(model) is { } bad) throw new FileNotFoundException(bad);
-            // The processor build only: the GPU builds aren't shipped (see docs/phase20/whisper.md).
-            RuntimeOptions.RuntimeLibraryOrder = [RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx];
-            factory = WhisperFactory.FromPath(model, new WhisperFactoryOptions { UseGpu = false, UseFlashAttention = true });
+            // Fix of 2026-12-21: on the processor Whisper took 0.5 to 1 s of work for each second
+            // of speech on the church laptop (an i5 with six cores, while the show ran too), so
+            // references came late and sound was dropped. On its GTX 1650, through Vulkan, it takes
+            // about 0.16 (measured: docs/fixes/listen-freeze.md), and the processor is left to the
+            // show. Only a dedicated card: on the Intel chip beside it Whisper is slower than on
+            // the processor (VulkanDevices.cs).
+            var card = gpu ? VulkanDevices.Best(VulkanDevices.List()) : null;
+            gpu = card is not null;
+            Device = card?.Name;
+            // (GpuDevice below picks it: setting GGML_VK_VISIBLE_DEVICES from here doesn't reach
+            // whisper.cpp, whose C runtime read the environment when the process started.)
+            // Whisper.net tries the builds in this order and uses the first that loads.
+            RuntimeOptions.RuntimeLibraryOrder = gpu ? [RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx] : [RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx];
+            // Flash attention helps on the processor (measured in Phase 20) but on the card it is
+            // three times slower (0.36 s of work a second against 0.16 without it), so it is off there.
+            factory = WhisperFactory.FromPath(model, new WhisperFactoryOptions { UseGpu = gpu, GpuDevice = card?.Index ?? 0, UseFlashAttention = !gpu });
             processor = factory.CreateBuilder()
                 .WithLanguage("en")
                 .WithPrompt(WhisperText.Prompt)
-                .WithThreads(Threads)
+                .WithThreads(threads ?? Threads)
                 .WithNoContext() // each piece starts from the prompt, not from the last piece's words, so one mishearing doesn't carry on
                 .WithSingleSegment()
                 // Whisper is made for 30-second pieces and, left alone, pads every piece to 30
@@ -92,7 +118,9 @@ public static class WhisperWorker
             lock (gate) output.WriteLine(json);
         }
         // "ggml-small.en" → "Whisper small.en"
-        Say(new { t = "ready", recognizer = $"Whisper {modelName.Replace("ggml-", "", StringComparison.Ordinal)}, {RuntimeOptions.LoadedLibrary?.ToString().ToLowerInvariant() ?? "cpu"}" });
+        // "Whisper small.en, on the graphics card (NVIDIA GeForce GTX 1650…)" or "…, on the processor"
+        var where = RuntimeOptions.LoadedLibrary == RuntimeLibrary.Vulkan ? $"on the graphics card ({Device ?? "Vulkan"})" : "on the processor";
+        Say(new { t = "ready", recognizer = $"Whisper {modelName.Replace("ggml-", "", StringComparison.Ordinal)}, {where}" });
 
         // A file isn't live: nothing is dropped, every piece waits its turn.
         var live = wav is null;

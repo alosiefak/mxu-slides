@@ -178,6 +178,7 @@ public sealed class SpotterStrip : UserControl
 
     private void Draw()
     {
+        using var _ = Infrastructure.UiWork.Doing("Listen for scripture: drawing the strip");
         listen.IsChecked = model.SpotterListening;
         status.Text = model.SpotterStatus;
         status.Foreground = EditorKit.Res<Brush>("MutedText");

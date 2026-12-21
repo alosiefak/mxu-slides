@@ -91,11 +91,25 @@ public sealed class ScriptureSpotter(Func<Bible?> bible, Func<AssistantRequest, 
         {
             if (heard.Confidence < GrammarConfidence || PassageReference.Parse(heard.Text) is not { } parsed) return;
             var passage = book.Read(parsed);
-            if (!passage.IsEmpty) Offer(new Spot(passage.Reference, heard.Text, heard.At, SpotSource.Spoken, DateTimeOffset.Now), fromGrammar: true);
+            if (passage.IsEmpty) return;
+            // The grammar heard chapter and verse: a chapter dictation held back for that moment is settled by it.
+            if (TakeHeld() is { } settled && !SameChapter(settled.Spot.Reference, passage.Reference)) Offer(settled.Spot, fromGrammar: false);
+            Offer(new Spot(passage.Reference, heard.Text, heard.At, SpotSource.Spoken, DateTimeOffset.Now), fromGrammar: true);
             return;
         }
+        // A chapter held back from the last sentence, in case this one says its verse.
+        if (TakeHeld() is { } waiting) Settle(waiting, heard.Text, book);
         var found = SpokenScripture.Find(heard.Text, book);
-        foreach (var one in found) Offer(new Spot(one.Reference, one.Heard, heard.At, SpotSource.Spoken, DateTimeOffset.Now), fromGrammar: false);
+        for (var i = 0; i < found.Count; i++)
+        {
+            var spot = new Spot(found[i].Reference, found[i].Heard, heard.At, SpotSource.Spoken, DateTimeOffset.Now);
+            // "Turn with me to Ephesians chapter two … verse eight": a preacher pauses before the
+            // verse, and Whisper hears the two halves as two sentences. A whole chapter said last
+            // in a sentence waits a moment for the next one, so the operator is offered the verse
+            // instead of 50 slides of the whole chapter.
+            if (i == found.Count - 1 && IsWholeChapter(found[i].Reference) && ChapterWait > TimeSpan.Zero) Hold(spot);
+            else Offer(spot, fromGrammar: false);
+        }
         if (found.Count > 0 || ask is null || !SpokenScripture.SoundsLikeAnAllusion(heard.Text)) return;
         // Someone's name in a prayer request stays here.
         if (PrayerPrivacy.Strip([heard.Text]).Withheld.Count > 0) return;
@@ -130,6 +144,75 @@ public sealed class ScriptureSpotter(Func<Bible?> bible, Func<AssistantRequest, 
         }
     }
 
+    // MARK: A whole chapter waits for its verse
+
+    /// <summary>
+    /// How long a whole chapter heard at the end of a sentence waits for the next sentence to say
+    /// its verse ("John chapter three … verse sixteen"). Zero offers it at once.
+    /// </summary>
+    public TimeSpan ChapterWait { get; init; } = TimeSpan.FromSeconds(4);
+
+    private sealed record Held(Spot Spot, Timer Timer);
+
+    private Held? held;
+
+    private static bool SameChapter(PassageReference a, PassageReference b) =>
+        a.Spans[0].Book == b.Spans[0].Book && a.Spans[0].FirstChapter == b.Spans[0].FirstChapter;
+
+    private static bool IsWholeChapter(PassageReference reference) => reference.Spans is [{ IsWholeChapters: true } span] && span.FirstChapter == span.LastChapter;
+
+    private void Hold(Spot spot)
+    {
+        Held? before;
+        lock (gate)
+        {
+            before = held;
+            // No answer in time: the whole chapter it is (a preacher does say "Psalm 23").
+            held = new Held(spot, new Timer(_ =>
+            {
+                if (TakeHeld() is { } late) Offer(late.Spot, fromGrammar: false);
+            }, null, ChapterWait, Timeout.InfiniteTimeSpan));
+        }
+        if (before is not null)
+        {
+            before.Timer.Dispose();
+            Offer(before.Spot, fromGrammar: false);
+        }
+    }
+
+    private Held? TakeHeld()
+    {
+        lock (gate)
+        {
+            var taken = held;
+            held = null;
+            taken?.Timer.Dispose();
+            return taken;
+        }
+    }
+
+    // The next sentence came: if, read on from the chapter, it names a verse of that chapter
+    // ("verse sixteen", "sixteen to eighteen"), that is offered; otherwise the chapter is.
+    private void Settle(Held waiting, string next, Bible book)
+    {
+        var chapter = waiting.Spot.Reference.Spans[0];
+        var joined = SpokenScripture.Find($"{waiting.Spot.Heard} {next}", book)
+            .FirstOrDefault(f => f.Reference.Spans is [{ IsWholeChapters: false } span, ..] && span.Book == chapter.Book && span.FirstChapter == chapter.FirstChapter);
+        if (joined is not null)
+            Offer(waiting.Spot with { Reference = joined.Reference, Heard = joined.Heard, When = DateTimeOffset.Now }, fromGrammar: false);
+        else
+            Offer(waiting.Spot, fromGrammar: false);
+    }
+
+    /// <summary>The listening has stopped: a chapter still waiting is offered now (or dropped, with <paramref name="offer"/> false).</summary>
+    public void Flush(bool offer = true)
+    {
+        if (TakeHeld() is { } waiting && offer) Offer(waiting.Spot, fromGrammar: false);
+    }
+
+    /// <summary>The spotter keeps this many passages (for repeats and merging); the window shows fewer.</summary>
+    public const int Kept = 64;
+
     private void Offer(Spot spot, bool fromGrammar)
     {
         lock (gate)
@@ -154,6 +237,9 @@ public sealed class ScriptureSpotter(Func<Bible?> bible, Func<AssistantRequest, 
             }
             spots.Add(spot);
             origins.Add((spot, fromGrammar));
+            // A sermon goes on for an hour: the oldest go, so the checks above stay quick.
+            if (spots.Count > Kept) spots.RemoveRange(0, spots.Count - Kept);
+            if (origins.Count > Kept) origins.RemoveRange(0, origins.Count - Kept);
         }
         Spotted?.Invoke(spot);
     }
