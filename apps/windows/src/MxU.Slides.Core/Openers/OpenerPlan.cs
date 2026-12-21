@@ -246,7 +246,7 @@ public sealed class OpenerPlan
         // A montage's photos fill the screen edge to edge: a drift would show their edges, so it keeps still.
         var montage = Recipe.Kind == OpenerKind.Montage;
         var push = once && Recipe.Kind is OpenerKind.Bumper or OpenerKind.Welcome or OpenerKind.SermonTitle or OpenerKind.Event ? style.Push * (sermon ? 1.6 : 1) : 0;
-        var camera = OpenerCamera.At(t, Seconds, phase, push, montage ? 0 : style.Drift * (sermon ? 1.6 : 1));
+        var camera = OpenerCamera.At(t, Seconds, phase, push, montage ? 0 : style.Drift * (sermon ? 1.6 : 1) * Math.Min(1, backgroundTurn / BackgroundLoopSeconds));
 
         var black = frame.Black;
         double flash = 0;
@@ -268,7 +268,7 @@ public sealed class OpenerPlan
             }
         }
 
-        var particles = style.Particles == ParticleKind.None ? null : ParticleField.At(style.Particles, phase, Seed(Look.Id));
+        var particles = style.Particles == ParticleKind.None ? null : ParticleField.At(style.Particles, phase, Seed(Look.Id), backgroundTurn);
         var letterbox = !style.Letterbox ? 0 : once ? Easing.Smooth((t - 0.1) / 1.1) : 1;
         return frame with
         {
@@ -322,7 +322,7 @@ public sealed class OpenerPlan
     {
         var lines = new List<(OpenerRole, string)>(4);
         if (!string.IsNullOrWhiteSpace(Recipe.Subtitle)) lines.Add((OpenerRole.Kicker, Recipe.Subtitle.Trim()));
-        lines.Add((OpenerRole.Title, Recipe.Title.Trim()));
+        if (!string.IsNullOrWhiteSpace(Recipe.Title)) lines.Add((OpenerRole.Title, Recipe.Title.Trim()));
         if (!string.IsNullOrWhiteSpace(Recipe.Speaker)) lines.Add((OpenerRole.Subtitle, Recipe.Speaker.Trim()));
         if (!string.IsNullOrWhiteSpace(Recipe.Reference)) lines.Add((OpenerRole.Kicker, Recipe.Reference.Trim()));
         var exit = (t - (Seconds - 1.6)) / 1.1;
@@ -337,7 +337,7 @@ public sealed class OpenerPlan
     private OpenerFrame Event(double t, double phase)
     {
         var lines = new List<(OpenerRole, string)>(3);
-        lines.Add((OpenerRole.Title, Recipe.Title.Trim()));
+        if (!string.IsNullOrWhiteSpace(Recipe.Title)) lines.Add((OpenerRole.Title, Recipe.Title.Trim()));
         var when = string.Join("  ·  ", new[] { Recipe.EventTime, Recipe.Place }.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()));
         if (when.Length > 0) lines.Add((OpenerRole.Subtitle, when));
         if (!string.IsNullOrWhiteSpace(Recipe.Details)) lines.Add((OpenerRole.Body, Recipe.Details.Trim()));
@@ -430,7 +430,7 @@ public sealed class OpenerPlan
         if (!string.IsNullOrWhiteSpace(card.Body)) lines.Add((OpenerRole.Body, card.Body.Trim()));
         var (sweep, glow) = into < 0 ? (-1.0, Look.Style.Bloom * Easing.Clamp01(enter)) : Light(into - 0.4, exit, ramp: false);
         return Card(lines, card.Picture, enter, exit, beside: true, layout: card.Picture is null ? OpenerLayout.Stack : OpenerLayout.Split,
-            chip: DateChip.Find($"{card.Title} {card.Body}"), sweep: sweep, glow: glow);
+            chip: card.NoDateChip ? null : DateChip.Find($"{card.Title} {card.Body}"), sweep: sweep, glow: glow);
     }
 
     private OpenerFrame Montage(double t, double phase)

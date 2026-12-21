@@ -140,12 +140,164 @@ public sealed class AdvancedMotionRenderTests : IDisposable
             var held = Shown(segments.InEnd + 10);
             var gone = Shown(segments.End - 0.01);
             Assert.True(held > 2000, $"{id}: {held} pixels while holding");
-            Assert.True(first < held / 4 && gone < held / 4, $"{id}: {first} at the start and {gone} at the end, {held} holding");
+            // Nothing at all before it comes in or after it has gone: not a line, not a dot left on the TV.
+            Assert.True(first == 0 && gone == 0, $"{id}: {first} at the start and {gone} at the end");
             // Part-way in, it's on its way: neither nothing nor the held picture.
             renderer.Render(segments.InEnd + 10, target);
             var settled = target.Pixels.ToArray();
             renderer.Render(segments.InEnd * 0.5, target);
             Assert.NotEqual(settled, target.Pixels);
         }
+    }
+
+    private static readonly string[] NewStarters = ["starter.speaker-strap", "starter.sermon-point", "starter.announcement-card", "starter.offering", "starter.welcome"];
+
+    [Fact]
+    public void TheNewStartersSetTheirWordsInAFontWithYorubaLetters()
+    {
+        // Every typed word is in Montserrat (Sermon Point's figure alone is in Bebas: it's always a number),
+        // and the shipped Montserrat has ẹ ọ ṣ and the tone marks.
+        foreach (var id in NewStarters)
+        {
+            var json = StarterMotionTemplates.All.Single(s => s.Id == id).Make().Root.ToJsonString();
+            var fonts = System.Text.RegularExpressions.Regex.Matches(json, "\"f\":\"([^\"]+)\"").Select(m => m.Groups[1].Value).Distinct().ToList();
+            Assert.All(fonts.Where(f => f != "BebasNeue-Regular"), f => Assert.StartsWith("Montserrat-", f));
+            foreach (var font in fonts.Where(f => f.StartsWith("Montserrat-", StringComparison.Ordinal)))
+            {
+                using var face = SKTypeface.FromFile(Path.Combine(AppContext.BaseDirectory, "Fonts", font + ".ttf"));
+                Assert.NotNull(face);
+                using var probe = new SKFont(face);
+                Assert.True(probe.ContainsGlyphs("ẸẹỌọṢṣ\u0300\u0301ÀÁÈÉÌÍÒÓÙÚàáèéìíòóùú"), $"{id}: {font} lacks a Yoruba letter");
+            }
+        }
+    }
+
+    [Fact]
+    public void LongAndYorubaWordsStayOnTheirPlates()
+    {
+        // Each template's words, filled with long Yoruba, at its hold: drawn, and nothing outside the shapes' own area.
+        const string yoruba = "Ẹ kú àbọ̀ sí Ìsìn Ọpẹ́ Ọdún Tuntun: Ọlọ́run jẹ́ olóòótọ́ ní gbogbo ìgbà";
+        foreach (var id in NewStarters)
+        {
+            var original = StarterMotionTemplates.All.Single(s => s.Id == id).Make();
+            var values = MotionFields.Discover(original).Where(f => f.Kind == MotionFieldKind.Text && f.Label != "Number").ToDictionary(f => f.Id, _ => yoruba);
+            var document = MotionFields.Apply(original, values);
+            var segments = MotionTimeline.SegmentsOf(document);
+            using var renderer = new LottieRenderer(document, Fonts);
+            using var target = new LottieFrame(1920, 1080);
+            renderer.Render(segments.InEnd + 10, target);
+            var pixels = target.Pixels.ToArray();
+            // Nothing in the 5 % title-safe margin that a TV's overscan cuts off.
+            var outside = 0;
+            for (var y = 0; y < 1080; y++)
+                for (var x = 0; x < 1920; x++)
+                    if ((x < 96 || x >= 1824 || y < 54 || y >= 1026) && pixels[(y * 1920 + x) * 4 + 3] > 8) outside++;
+            Assert.True(outside == 0, $"{id}: {outside} pixels in the overscan margin");
+        }
+    }
+
+    [Fact]
+    public void TheWelcomeTemplateHasAPlateAndNoGlow()
+    {
+        // Over a camera or a keyer, everything is on an opaque dark plate: outside the plate, nothing at all.
+        var document = StarterMotionTemplates.Welcome();
+        Assert.DoesNotContain("Glow", MotionFields.Discover(document).Select(f => f.Label));
+        using var renderer = new LottieRenderer(document, Fonts);
+        using var target = new LottieFrame(1920, 1080);
+        renderer.Render(MotionTimeline.SegmentsOf(document).InEnd + 10, target);
+        var p = target.Pixels;
+        var outside = 0;
+        for (var y = 0; y < 1080; y++)
+            for (var x = 0; x < 1920; x++)
+                if ((x < 160 - 2 || x >= 1760 + 2 || y < 260 - 2 || y >= 760 + 2) && p[(y * 1920 + x) * 4 + 3] > 0) outside++;
+        Assert.Equal(0, outside);
+        // The plate is mostly opaque behind the words.
+        Assert.True(p[(300 * 1920 + 300) * 4 + 3] > 180);
+    }
+
+    private static (int Left, int Right, int Top, int Bottom) Ink(byte[] p, int width, int height)
+    {
+        var (l, r, t, b) = (width, -1, height, -1);
+        for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++)
+            {
+                var i = (y * width + x) * 4;
+                if (p[i] < 200 || p[i + 1] < 200 || p[i + 2] < 200) continue;
+                (l, r, t, b) = (Math.Min(l, x), Math.Max(r, x), Math.Min(t, y), Math.Max(b, y));
+            }
+        return (l, r, t, b);
+    }
+
+    [Theory]
+    [InlineData(OpenerKind.Event)]
+    [InlineData(OpenerKind.SermonTitle)]
+    [InlineData(OpenerKind.Welcome)]
+    public void ATallCardFitsBetweenTheCinemaBars(OpenerKind kind)
+    {
+        // The longest words the window allows, in Cinematic: everything stays between the bars.
+        var plan = OpenerPlan.For(OpenerRecipe.For(kind) with
+        {
+            Look = "cinematic", EventDate = new DateOnly(2026, 12, 24),
+            Title = "The Lord Is My Shepherd I Shall Not Want For Anything", Subtitle = "A long series name that goes on and on",
+            EventTime = "6:30 pm until late in the evening with refreshments", Place = "The main hall and the upstairs rooms",
+            Details = "Carols and mince pies\nA warm welcome for all\nGames for the children\nA short talk\nRefreshments after\nParking at the back\nBring a friend",
+        });
+        var bar = (int)Math.Ceiling(H * (1 - W / 2.39 / H) / 2);
+        var picture = Draw(plan, 5);
+        var ink = Ink(picture, W, H);
+        Assert.True(ink.Bottom > 0, "words drawn");
+        // (The bars are drawn over everything, so words under them are cut off at the bar's edge: none may reach it.)
+        Assert.True(ink.Top > bar + 1 && ink.Bottom < H - bar - 2, $"words from row {ink.Top} to {ink.Bottom}, bars below {bar} and from {H - bar}");
+    }
+
+    [Fact]
+    public void ATallAnnouncementFitsBetweenTheCinemaBars()
+    {
+        // A card with a date (so a chip), a two-line title and a seven-line body, beside a photo.
+        var photo = Picture("hall2.jpg", 800, 600, new SKColor(40, 40, 160));
+        var body = "Teachers meet Saturday 9 January at 10 am\nin the hall\nBring your Bible\nand a notebook\nLunch is provided\nTell the office by Thursday\nAll welcome";
+        var plan = OpenerPlan.For(OpenerRecipe.For(OpenerKind.Announcements) with { Look = "cinematic", Cards = [new("Sunday School Teachers Meeting and Training Morning", body, photo)] });
+        Assert.NotNull(plan.FrameAt(3).Cards.Single().Chip);
+        var bar = (int)Math.Ceiling(H * (1 - W / 2.39 / H) / 2);
+        var drawn = Draw(plan, 3);
+        if (Environment.GetEnvironmentVariable("MXU_OPENER_PICTURES") is { Length: > 0 } folder)
+        {
+            using var bitmap = new SKBitmap(new SKImageInfo(W, H, SKColorType.Bgra8888, SKAlphaType.Premul));
+            System.Runtime.InteropServices.Marshal.Copy(drawn, 0, bitmap.GetPixels(), drawn.Length);
+            using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+            File.WriteAllBytes(Path.Combine(folder, "tall-announcement.png"), data.ToArray());
+        }
+        var ink = Ink(drawn, W, H);
+        Assert.True(ink.Top > bar + 1 && ink.Bottom < H - bar - 2, $"words from row {ink.Top} to {ink.Bottom}, bars below {bar} and from {H - bar}");
+    }
+
+    [Fact]
+    public void ASplitPhotoReachesTheEdgesAllTheWayRound()
+    {
+        // The words' camera drifts in a loop; the photo panel is taller than the screen, so no strip of background shows at its top or bottom.
+        var photo = Picture("red.jpg", 800, 600, new SKColor(220, 40, 40));
+        var plan = OpenerPlan.For(OpenerRecipe.For(OpenerKind.Announcements) with { Look = "serif", CardSeconds = 10, Cards = [new("Small Groups", "Sign up today", photo)] });
+        foreach (var t in new[] { 1.25, 3.75, 6.25, 8.75 })
+        {
+            var picture = Draw(plan, t);
+            foreach (var y in new[] { 0, H - 1 })
+                Assert.True(At(picture, W - 20, y) is { R: > 160, G: < 90 }, $"at {t} s row {y}: {At(picture, W - 20, y)}");
+        }
+    }
+
+    [Fact]
+    public void AnAccentTypedOnItsOwnStaysOnItsLetter()
+    {
+        // Minimal spreads its title's letters out (tracking). "Ọ" with a combining grave takes the same room as "Ọ" alone:
+        // the accent sits on its letter instead of in the gap after it, at rest and while the letters arrive.
+        string[] words = ["\u1ECC\u0300\u1ECC\u0300\u1ECC\u0300", "\u1ECC\u1ECC\u1ECC"];
+        var widths = words.Select(title =>
+        {
+            var plan = OpenerPlan.For(OpenerRecipe.For(OpenerKind.Bumper) with { Look = "minimal", Title = title, Subtitle = "" });
+            var ink = Ink(Draw(plan, 4), W, H);
+            return ink.Right - ink.Left;
+        }).ToList();
+        // (An accent's own ink may reach a few pixels past its letter; three misplaced accents would add three tracking gaps, about 20 px here.)
+        Assert.True(Math.Abs(widths[0] - widths[1]) <= 6, $"with accents {widths[0]} px, without {widths[1]} px");
     }
 }

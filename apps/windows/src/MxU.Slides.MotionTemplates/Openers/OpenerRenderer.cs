@@ -341,6 +341,14 @@ public sealed partial class OpenerRenderer : IDisposable
         var total = blocks.Sum(b => b.Height + b.GapAfter);
         var y = (h - total) / 2;
         var top = y;
+
+        // A tall card (long words, a chip, a picture) is shrunk to fit inside the title-safe area, or
+        // between the cinema bars when the look has them, with room for the camera's push.
+        var edge = style.Letterbox ? LetterboxBar + 0.03f * h : 0.06f * h;
+        var room = (h - 2 * edge) / 1.1f;
+        var fit = total > room ? room / total : 1f;
+        canvas.Save();
+        if (fit < 1) canvas.Scale(fit, fit, look.Left || layout != OpenerLayout.Stack ? column.Left : column.MidX, h / 2);
         var firstKicker = true;
         var left = float.MaxValue;
         var right = float.MinValue;
@@ -387,6 +395,8 @@ public sealed partial class OpenerRenderer : IDisposable
         }
         if (style.Shape == AccentShape.Frame && card.Accent > 0 && right > left)
             DrawFrame(canvas, new SKRect(Math.Min(left, column.MidX - 0.2f * w) - 0.05f * h, top - 0.06f * h, Math.Max(right, column.MidX + 0.2f * w) + 0.05f * h, top + total + 0.06f * h), card.Accent);
+
+        canvas.Restore();
 
         if (layout == OpenerLayout.Split && picture is not null) DrawSplit(canvas, picture, card.PictureOpacity, card.Accent);
         else if (layout == OpenerLayout.Giving && picture is not null) DrawGiving(canvas, picture, card.PictureOpacity, card.Accent);
@@ -461,8 +471,9 @@ public sealed partial class OpenerRenderer : IDisposable
             OpenerRole.Kicker => (textFace, 0.034f * h, accent, 0.22f, true, 1.3f),
             OpenerRole.Subtitle => (textFace, 0.044f * h, soft, look.Id == "minimal" ? 0.08f : 0.005f, false, 1.3f),
             OpenerRole.Body => (textFace, 0.042f * h, soft, 0.005f, false, 1.42f),
-            OpenerRole.Badge => (titleFace, 0.085f * h, SKColors.White, 0, false, 1f),
-            OpenerRole.BadgeLabel => (textFace, 0.026f * h, SKColors.White, 0.16f, true, 1f),
+            OpenerRole.Badge => (titleFace, 0.095f * h, SKColors.White, 0, false, 1f),
+            // The weekday and month make sense of the number: big and heavy enough to read from the back of the hall.
+            OpenerRole.BadgeLabel => (titleFace, 0.045f * h, SKColors.White, 0.08f, true, 1f),
             // The clock, in the title's font. Bebas Neue is narrow, so it can stand taller.
             _ => (titleFace, (look.Id == "bold" ? 0.40f : 0.27f) * h, SKColors.White, 0, false, 1f),
         };
@@ -494,6 +505,8 @@ public sealed partial class OpenerRenderer : IDisposable
     {
         var (face, size, colour, tracking, caps, leading) = StyleOf(role);
         if (caps) text = text.ToUpperInvariant();
+        // Composed where Unicode can ("ẹ" one character, not e and a dot), so fewer accents stand alone.
+        text = text.Normalize(System.Text.NormalizationForm.FormC);
         // A character the look's font hasn't got (another alphabet, an emoji): the whole line goes in a Windows font that has it.
         using (var probe = new SKFont(face, size))
         {
@@ -566,7 +579,8 @@ public sealed partial class OpenerRenderer : IDisposable
                 using var plain = new SKPaint { Color = colour, IsAntialias = true };
                 bare = Draw(plain);
                 var spread = Math.Min(font.Size * 0.16f, pad / 2.6f);
-                using var soft = new SKPaint { Color = Lighter(accent), IsAntialias = true, ImageFilter = SKImageFilter.CreateBlur(spread, spread) };
+                using var softBlur = SKImageFilter.CreateBlur(spread, spread);
+                using var soft = new SKPaint { Color = Lighter(accent), IsAntialias = true, ImageFilter = softBlur };
                 glow = Draw(soft);
             }
             var unit = UnitOf(role);
@@ -602,15 +616,23 @@ public sealed partial class OpenerRenderer : IDisposable
             var widths = font.GetGlyphWidths(text);
             var runes = text.EnumerateRunes().ToList();
             if (widths.Length != runes.Count) continue;
-            // Each glyph's left and right, then the pieces as runs of them.
+            // Each glyph's left and right, then the pieces as runs of them. An accent typed as its own
+            // character (Yoruba's ọ̀, ẹ́) sits on its letter and belongs to its piece: it never arrives on its own.
             var pieces = new List<(float Left, float Right)>();
             var at = starts[row];
+            var right = at;
             var open = false;
             for (var i = 0; i < runes.Count; i++)
             {
+                if (IsMark(runes[i]))
+                {
+                    if (pieces.Count > 0 && open) pieces[^1] = (pieces[^1].Left, Math.Max(pieces[^1].Right, right + widths[i]));
+                    continue;
+                }
                 var space = System.Text.Rune.IsWhiteSpace(runes[i]);
                 var (from, to) = (at, at + widths[i]);
                 at = to + tracking * font.Size;
+                right = to;
                 if (space)
                 {
                     open = false;
@@ -677,7 +699,11 @@ public sealed partial class OpenerRenderer : IDisposable
 
     /// <summary>A line's width with <paramref name="tracking"/> ems added between its letters (not after the last).</summary>
     private static float Measure(SKFont font, string text, float tracking) =>
-        text.Length == 0 ? 0 : font.MeasureText(text) + tracking * font.Size * Math.Max(0, font.CountGlyphs(text) - 1);
+        text.Length == 0 ? 0 : font.MeasureText(text) + tracking * font.Size * Math.Max(0, text.EnumerateRunes().Count(r => !IsMark(r)) - 1);
+
+    /// <summary>An accent that sits on the letter before it (a combining mark): it takes no tracking and is never a piece of its own.</summary>
+    internal static bool IsMark(System.Text.Rune rune) => System.Text.Rune.GetUnicodeCategory(rune) is
+        System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.SpacingCombiningMark or System.Globalization.UnicodeCategory.EnclosingMark;
 
     /// <summary>Draws a line with extra (or less) space between its letters: each glyph is placed by hand, its own width plus the tracking along from the last.</summary>
     private static void DrawTracked(SKCanvas canvas, SKFont font, string text, float x, float baseline, float tracking, SKPaint paint)
@@ -689,12 +715,27 @@ public sealed partial class OpenerRenderer : IDisposable
             canvas.DrawText(text, x, baseline, SKTextAlign.Left, font, paint);
             return;
         }
+        var runes = text.EnumerateRunes().ToList();
+        if (runes.Count != widths.Length)
+        {
+            canvas.DrawText(text, x, baseline, SKTextAlign.Left, font, paint);
+            return;
+        }
+        // An accent typed as its own character goes where the font means it to: at the end of its
+        // letter, with no tracking before it (else it would hang in the gap after the letter).
         var positions = new SKPoint[widths.Length];
         var at = 0f;
+        var right = 0f;
         for (var i = 0; i < widths.Length; i++)
         {
+            if (IsMark(runes[i]))
+            {
+                positions[i] = new SKPoint(right, 0);
+                continue;
+            }
             positions[i] = new SKPoint(at, 0);
-            at += widths[i] + tracking * font.Size;
+            right = at + widths[i];
+            at = right + tracking * font.Size;
         }
         using var blob = SKTextBlob.CreatePositioned(text, font, positions);
         if (blob is not null) canvas.DrawText(blob, x, baseline, paint);

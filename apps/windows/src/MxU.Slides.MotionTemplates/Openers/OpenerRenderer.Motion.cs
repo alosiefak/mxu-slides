@@ -139,9 +139,12 @@ public sealed partial class OpenerRenderer
     }
 
     /// <summary>Cinema bars: a 2.39:1 picture inside the 16:9 one, coming in from the edges.</summary>
+    /// <summary>The height of one cinema bar when fully in: what's left between them is 2.39:1.</summary>
+    private float LetterboxBar => (float)Math.Max(0, Height * (1 - Width / 2.39 / Height) / 2);
+
     private void DrawLetterbox(SKCanvas canvas, double amount)
     {
-        var bar = (float)(Height * (1 - Width / 2.39 / Height) / 2 * Easing.Clamp01(amount));
+        var bar = LetterboxBar * (float)Easing.Clamp01(amount);
         if (bar <= 0) return;
         using var paint = new SKPaint { Color = SKColors.Black };
         canvas.DrawRect(0, 0, Width, bar, paint);
@@ -211,7 +214,8 @@ public sealed partial class OpenerRenderer
         var (hw, hh) = (dest.Width / 2 * (float)state.Scale, dest.Height / 2 * (float)state.Scale);
         using var paint = new SKPaint { Color = SKColors.White.WithAlpha(Alpha(state.Opacity)) };
         var sigma = (float)(state.Blur * em);
-        if (sigma > 0.4f) paint.ImageFilter = SKImageFilter.CreateBlur(sigma, sigma);
+        using var blur = sigma > 0.4f ? SKImageFilter.CreateBlur(sigma, sigma) : null;
+        paint.ImageFilter = blur;
         canvas.DrawImage(sprite.Image, source, new SKRect(cx - hw, cy - hh, cx + hw, cy + hh), Smooth, paint);
     }
 
@@ -347,12 +351,13 @@ public sealed partial class OpenerRenderer
 
     // MARK: Chips and layouts
 
-    private float ChipHeight => 0.2f * Height;
+    private float ChipHeight => 0.25f * Height;
 
     private float ChipWidth(DateChip chip)
     {
         var big = SpriteFor(OpenerRole.Badge, chip.Big, Width);
-        return Math.Max(0.17f * Height, big.Width + 0.08f * Height);
+        var labels = new[] { chip.Top, chip.Bottom }.Where(t => t.Length > 0).Select(t => SpriteFor(OpenerRole.BadgeLabel, t, Width).Width).DefaultIfEmpty(0).Max();
+        return Math.Max(0.21f * Height, Math.Max(big.Width, labels) + 0.08f * Height);
     }
 
     /// <summary>The date chip: a rounded block in the plate colour with the weekday, the day and the month, popping in on a spring.</summary>
@@ -375,7 +380,7 @@ public sealed partial class OpenerRenderer
         if (chip.Top.Length > 0) parts.Add(SpriteFor(OpenerRole.BadgeLabel, chip.Top, w));
         parts.Add(SpriteFor(OpenerRole.Badge, chip.Big, w));
         if (chip.Bottom.Length > 0) parts.Add(SpriteFor(OpenerRole.BadgeLabel, chip.Bottom, w));
-        var gap = 0.016f * Height;
+        var gap = 0.01f * Height;
         var stack = parts.Sum(p => p.Height) + gap * (parts.Count - 1);
         var at = box.MidY - stack / 2;
         using var words = new SKPaint { Color = SKColors.White.WithAlpha(Alpha(opacity)) };
@@ -396,7 +401,8 @@ public sealed partial class OpenerRenderer
         if (opacity <= 0) return;
         float w = Width, h = Height;
         var slide = (float)(1 - Easing.OutCubic(amount)) * 0.06f * w;
-        var panel = new SKRect(0.52f * w + slide, 0, w + 0.02f * w, h);
+        // A little taller than the screen, so the camera's drift never shows background above or below the photo.
+        var panel = new SKRect(0.52f * w + slide, -0.04f * h, w + 0.02f * w, 1.04f * h);
         canvas.Save();
         canvas.ClipRect(panel, antialias: true);
         var image = picture.Image;
@@ -407,11 +413,11 @@ public sealed partial class OpenerRenderer
             canvas.DrawImage(image, new SKRect(panel.MidX - pw / 2, panel.MidY - ph / 2, panel.MidX + pw / 2, panel.MidY + ph / 2), Smooth, paint);
         canvas.Restore();
         // A soft shadow on the photo's edge and the stripe over it.
-        using (var shade = SKShader.CreateLinearGradient(new SKPoint(panel.Left, 0), new SKPoint(panel.Left + 0.06f * w, 0), [SKColors.Black.WithAlpha(Alpha(0.45 * opacity)), SKColors.Transparent], SKShaderTileMode.Clamp))
+        using (var shade = SKShader.CreateLinearGradient(new SKPoint(panel.Left, 0), new SKPoint(panel.Left + 0.06f * w, 0), [SKColors.Black.WithAlpha(Alpha(0.45 * opacity)), SKColors.Black.WithAlpha(0)], SKShaderTileMode.Clamp))
         using (var paint = new SKPaint { Shader = shade })
-            canvas.DrawRect(new SKRect(panel.Left, 0, panel.Left + 0.06f * w, h), paint);
+            canvas.DrawRect(new SKRect(panel.Left, panel.Top, panel.Left + 0.06f * w, panel.Bottom), paint);
         using var stripe = new SKPaint { Color = Plate.WithAlpha(Alpha(opacity)), IsAntialias = true };
-        canvas.DrawRect(new SKRect(panel.Left - 0.009f * w, 0, panel.Left, h * (float)Easing.OutCubic(amount)), stripe);
+        canvas.DrawRect(new SKRect(panel.Left - 0.009f * w, panel.Top, panel.Left, panel.Top + panel.Height * (float)Easing.OutCubic(amount)), stripe);
     }
 
     /// <summary>The giving card's picture (a QR code, a logo): on a white tile on the right, never cropped, so a phone can read a code from the back of the hall.</summary>
@@ -422,7 +428,8 @@ public sealed partial class OpenerRenderer
         var side = 0.5f * h;
         var lift = (float)(1 - Easing.Spring(amount, 0.7)) * 0.05f * h;
         var tile = new SKRect(0.88f * w - side, (h - side) / 2 + lift, 0.88f * w, (h + side) / 2 + lift);
-        using (var shadow = new SKPaint { Color = SKColors.Black.WithAlpha(Alpha(0.45 * opacity)), ImageFilter = SKImageFilter.CreateBlur(0.02f * h, 0.02f * h) })
+        using (var blur = SKImageFilter.CreateBlur(0.02f * h, 0.02f * h))
+        using (var shadow = new SKPaint { Color = SKColors.Black.WithAlpha(Alpha(0.45 * opacity)), ImageFilter = blur })
             canvas.DrawRoundRect(new SKRoundRect(new SKRect(tile.Left, tile.Top + 0.012f * h, tile.Right, tile.Bottom + 0.012f * h), 0.03f * h), shadow);
         using (var white = new SKPaint { Color = SKColors.White.WithAlpha(Alpha(opacity)), IsAntialias = true })
             canvas.DrawRoundRect(new SKRoundRect(tile, 0.03f * h), white);

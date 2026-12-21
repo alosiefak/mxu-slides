@@ -131,8 +131,46 @@ public sealed class AdvancedMotionTests : IDisposable
             Assert.Equal(start[i].Y, round[i].Y, 5);
             Assert.Equal(start[i].Opacity, round[i].Opacity, 5);
         }
-        Assert.All(a, p => Assert.True(p.X is > -0.1 and < 1.1 && p.Y is > -0.1 and < 1.1 && p.Opacity is >= 0 and <= 1 && p.Radius > 0));
+        Assert.All(a, p => Assert.True(p.X is > -0.15 and < 1.15 && p.Y is > -0.1 and < 1.1 && p.Opacity is >= 0 and <= 1 && p.Radius > 0));
         Assert.Empty(ParticleField.At(ParticleKind.None, 0.5));
+    }
+
+    [Theory]
+    [InlineData(ParticleKind.Bokeh)]
+    [InlineData(ParticleKind.Embers)]
+    [InlineData(ParticleKind.Snow)]
+    [InlineData(ParticleKind.Dust)]
+    public void AParticleNeverPopsAtAnEdge(ParticleKind kind)
+    {
+        // Across a whole turn in small steps: wherever a particle jumps (it wraps round), it is out of
+        // sight on both sides of the jump. Its radius is a fraction of the height; the screen is 16:9.
+        const int steps = 2000;
+        var before = ParticleField.At(kind, 0, seed: 5);
+        for (var i = 1; i <= steps; i++)
+        {
+            var after = ParticleField.At(kind, i / (double)steps, seed: 5);
+            for (var n = 0; n < after.Count; n++)
+            {
+                var (p, q) = (before[n], after[n]);
+                if (Math.Abs(p.X - q.X) < 0.2 && Math.Abs(p.Y - q.Y) < 0.2) continue;
+                bool Hidden(Particle x) => x.X + x.Radius * 9 / 16 < 0 || x.X - x.Radius * 9 / 16 > 1 || x.Y + x.Radius < 0 || x.Y - x.Radius > 1;
+                Assert.True(Hidden(p) && Hidden(q), $"{kind} {n} jumps from ({p.X:0.000}, {p.Y:0.000}) to ({q.X:0.000}, {q.Y:0.000}) in sight");
+            }
+            before = after;
+        }
+    }
+
+    [Fact]
+    public void AShortLoopKeepsItsParticlesCalm()
+    {
+        // An 8-second turn: bokeh sways in place instead of crossing the screen 2.5 times as fast, and still comes round.
+        var travel = Enumerable.Range(0, 100).Select(i => ParticleField.At(ParticleKind.Bokeh, i / 100.0, turnSeconds: 8)[3].X).ToList();
+        Assert.True(travel.Max() - travel.Min() < 0.1, $"{travel.Max() - travel.Min():0.000}");
+        Assert.Equal(ParticleField.At(ParticleKind.Bokeh, 0, turnSeconds: 8)[3].X, ParticleField.At(ParticleKind.Bokeh, 1 - 1e-9, turnSeconds: 8)[3].X, 6);
+        // And the camera's drift is smaller in proportion.
+        var short_ = OpenerPlan.For(OpenerRecipe.For(OpenerKind.Offering) with { Look = "serif", Seconds = 8 });
+        var long_ = OpenerPlan.For(OpenerRecipe.For(OpenerKind.Offering) with { Look = "serif", Seconds = 20 });
+        Assert.True(Enumerable.Range(0, 40).Max(i => Math.Abs(short_.FrameAt(i * 0.2).Camera?.X ?? 0)) < Enumerable.Range(0, 100).Max(i => Math.Abs(long_.FrameAt(i * 0.2).Camera?.X ?? 0)));
     }
 
     [Fact]
@@ -160,6 +198,11 @@ public sealed class AdvancedMotionTests : IDisposable
     [InlineData("3rd of March, all day", "", "3", "MAR")]
     [InlineData("Youth Night: Friday at 7 pm in the hall", "FRI", "7", "PM")]
     [InlineData("Wednesday 7:30pm", "WED", "7:30", "PM")]
+    [InlineData("Sunday School: teachers meet Saturday 9 January at 10 am", "SAT", "9", "JAN")]
+    [InlineData("Friday Night Prayer: this week only, Thursday at 7 pm", "THU", "7", "PM")]
+    [InlineData("Bible study in Mark 4, this Wednesday at 7 pm", "WED", "7", "PM")]
+    [InlineData("Carols on 20 December", "", "20", "DEC")]
+    [InlineData("Sunday School party: 3 March", "", "3", "MAR")]
     public void ADateInTheWordsBecomesAChip(string text, string top, string big, string bottom) =>
         Assert.Equal(new DateChip(top, big, bottom), DateChip.Find(text));
 
@@ -167,6 +210,17 @@ public sealed class AdvancedMotionTests : IDisposable
     [InlineData("Sign up at the welcome desk")]
     [InlineData("Doors open at 7 pm")]
     [InlineData("You may bring a friend")]
+    [InlineData("Bible study this week: Mark 10")]
+    [InlineData("Reading: Mark 4:35")]
+    [InlineData("Mark 10:45")]
+    [InlineData("Bible Study: this week we read Mark 5:1-20")]
+    [InlineData("March 4:35 isn't a verse, but it isn't a date either")]
+    [InlineData("12 junior places left")]
+    [InlineData("8 married couples needed")]
+    [InlineData("Up to 10 may come")]
+    [InlineData("2 separate services")]
+    [InlineData("30 juniors")]
+    [InlineData("Sunday School at the back")]
     [InlineData("")]
     public void NoDateNoChip(string text) => Assert.Null(DateChip.Find(text));
 
@@ -237,7 +291,9 @@ public sealed class AdvancedMotionTests : IDisposable
     [Fact]
     public void AnEventHasADateChipAndAPhotoSplit()
     {
-        var plan = OpenerPlan.For(OpenerRecipe.For(OpenerKind.Event) with { Picture = "hall.jpg" });
+        // The sample has no date (one would go stale): the chip comes from the date typed.
+        Assert.Null(OpenerRecipe.For(OpenerKind.Event).EventDate);
+        var plan = OpenerPlan.For(OpenerRecipe.For(OpenerKind.Event) with { Picture = "hall.jpg", EventDate = new DateOnly(2026, 12, 24) });
         var card = plan.FrameAt(5).Cards.Single();
         Assert.Equal(new DateChip("THU", "24", "DEC"), card.Chip);
         Assert.Equal(OpenerLayout.Split, card.Layout);
@@ -245,6 +301,16 @@ public sealed class AdvancedMotionTests : IDisposable
         // No picture: words alone; no date: no chip.
         var plain = OpenerPlan.For(OpenerRecipe.For(OpenerKind.Event) with { EventDate = null, EventTime = "", Place = "" }).FrameAt(5).Cards.Single();
         Assert.Equal((OpenerLayout.Stack, (DateChip?)null, 2), (plain.Layout, plain.Chip, plain.Lines.Count));
+    }
+
+    [Theory]
+    [InlineData(OpenerKind.SermonTitle)]
+    [InlineData(OpenerKind.Event)]
+    public void ABlankTitleLeavesNoGap(OpenerKind kind)
+    {
+        var lines = OpenerPlan.For(OpenerRecipe.For(kind) with { Title = "   " }).FrameAt(5).Cards.Single().Lines;
+        Assert.DoesNotContain(lines, l => l.Role == OpenerRole.Title);
+        Assert.NotEmpty(lines);
     }
 
     [Theory]
@@ -281,6 +347,9 @@ public sealed class AdvancedMotionTests : IDisposable
         var cards = new[] { 2.0, 8, 14 }.Select(t => plan.FrameAt(t).Cards.Single()).ToList();
         Assert.Equal([OpenerLayout.Split, OpenerLayout.Stack, OpenerLayout.Stack], cards.Select(c => c.Layout));
         Assert.Equal([null, new DateChip("FRI", "7", "PM"), null], cards.Select(c => c.Chip));
+        // A card's chip can be turned off.
+        var off = OpenerPlan.For(plan.Recipe with { Cards = [plan.Recipe.Cards[1] with { NoDateChip = true }] }).FrameAt(2).Cards.Single();
+        Assert.Null(off.Chip);
     }
 
     // MARK: Transitions
@@ -330,7 +399,7 @@ public sealed class AdvancedMotionTests : IDisposable
     public void TheNewFieldsAreKeptInWindowsExtras()
     {
         var extras = new WindowsExtras(root);
-        var recipe = (OpenerRecipe.For(OpenerKind.Event) with { Transition = OpenerTransition.Push, Picture = @"C:\Photos\hall.jpg" }).Normalized();
+        var recipe = (OpenerRecipe.For(OpenerKind.Event) with { EventDate = new DateOnly(2026, 12, 24), Transition = OpenerTransition.Push, Picture = @"C:\Photos\hall.jpg" }).Normalized();
         extras.Save(OpenerRecipe.ExtraKind, "media-9", recipe, basis: "hash");
         var back = extras.Get<OpenerRecipe>(OpenerRecipe.ExtraKind, "media-9", basis: "hash");
         Assert.Equal(MxuJson.SerializeToUtf8(recipe), MxuJson.SerializeToUtf8(back!));

@@ -56,6 +56,7 @@ internal sealed class OpenerWindow : Window
     private readonly ComboBox background = new() { MinWidth = 150 };
     private readonly ComboBox palette = new() { MinWidth = 150 };
     private readonly ComboBox transition = new() { MinWidth = 150 };
+    private string? shownLook;
     private readonly StackPanel form = new();
     private readonly TextBlock summary = EditorKit.Muted("", 12, 0);
     private readonly Slider position = new() { Minimum = 0, Maximum = 1, VerticalAlignment = VerticalAlignment.Center };
@@ -240,7 +241,8 @@ internal sealed class OpenerWindow : Window
         panel.Children.Add(EditorKit.Muted("Any of the motion backgrounds, in any palette. The preview is small, silent and runs live; "
             + "Make draws every frame at 1920 × 1080.", 11, 0));
         ((TextBlock)panel.Children[^1]).Margin = new Thickness(0, 8, 0, 0);
-        return panel;
+        // It scrolls on a small screen (a 1080p laptop at 150 %), so Start and end is never cut off.
+        return new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     }
 
     // MARK: The form, one per kind
@@ -360,6 +362,14 @@ internal sealed class OpenerWindow : Window
                         form.Children.Add(TextRow("Title", card.Title, "The headline", (r, text) => WithCard(r, index, c => c with { Title = text })));
                         form.Children.Add(TextRow("Details", card.Body, "When, where, who to ask", (r, text) => WithCard(r, index, c => c with { Body = text }), lines: 4));
                         form.Children.Add(FileRow(card.Picture, "No picture", PictureFilter, (r, path) => WithCard(r, index, c => c with { Picture = path })));
+                        // A date in the words ("Saturday 9 January", "Friday at 7 pm") puts a calendar chip on the card; this turns it off.
+                        var chip = new CheckBox
+                        {
+                            Content = "A date chip when the words have a date", IsChecked = !card.NoDateChip, Margin = new Thickness(0, 6, 0, 0),
+                            ToolTip = "Shows a calendar block (\"SAT 9 JAN\") for a date written in the title or details.",
+                        };
+                        chip.Click += (_, _) => Change(r => WithCard(r, index, c => c with { NoDateChip = chip.IsChecked != true }));
+                        form.Children.Add(chip);
                     }
                     form.Children.Add(EditorKit.Section("TIMING"));
                     form.Children.Add(SliderRow("Each card", 3, 30, 1, recipe.CardSeconds, v => $"{v:0} s", (r, v) => r with { CardSeconds = (int)v }));
@@ -636,6 +646,12 @@ internal sealed class OpenerWindow : Window
         {
             foreach (var (k, button) in kindButtons) button.IsChecked = k == kind;
             foreach (var (id, tile) in lookTiles) tile.BorderBrush = id == plan.Look.Id ? EditorKit.Res<Brush>("Accent") : Brushes.Transparent;
+            // A kind whose look is further down the list (Cinematic, Vibrant) scrolls it into sight.
+            if (shownLook != plan.Look.Id && lookTiles.TryGetValue(plan.Look.Id, out var picked))
+            {
+                shownLook = plan.Look.Id;
+                picked.BringIntoView();
+            }
             background.SelectedItem = background.Items.OfType<ComboBoxItem>().FirstOrDefault(i => i.Tag as string == recipe.Background);
             palette.SelectedItem = palette.Items.OfType<ComboBoxItem>().FirstOrDefault(i => i.Tag as string == recipe.Palette);
             transition.SelectedItem = transition.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (i.Tag as OpenerTransition?) == recipe.Transition);

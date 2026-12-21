@@ -60,7 +60,7 @@ Announcement loops now choose a layout per card: a photo gets the split, words w
 
 ### Render speed
 
-Measured on this PC by the self-test (`INFO 1080p …` lines in its report; 1920 × 1080, 30 fps, including H.264 encoding). See the report for the run's own numbers; on the day this was written they were around **2.2–2.5 seconds of work per second of video** for the new kinds, the same order as today's openers, whose motion background alone takes 22–28 ms a frame here. The Phase 19 additions cost about 5–10 ms a frame on top (most of it while words are arriving). So a 10-second welcome takes 20–25 seconds to make, in the background, at low priority. Neither the old nor the new openers reach real time on this laptop; the motion background is the part to speed up if that is ever needed.
+Measured on this PC by the self-test (`INFO 1080p …` lines in its report; 1920 × 1080, 30 fps, including H.264 encoding). See the report for the run's own numbers; on the day this was written they were Welcome (Cinematic) 2.9, Sermon title (Cinematic) 2.7, Event (Vibrant) 2.1 and Offering (Serif) 1.9 **seconds of work per second of video**, the same order as today's openers, whose motion background alone takes 22–28 ms a frame here. The Phase 19 additions cost about 5–10 ms a frame on top (most of it while words are arriving). So a 10-second welcome takes about 30 seconds to make, in the background, at low priority. Neither the old nor the new openers reach real time on this laptop; the motion background is the part to speed up if that is ever needed.
 
 ## Transitions inside the video
 
@@ -80,6 +80,10 @@ Speaker Strap, Sermon Point, Announcement Card, Offering and Welcome. Each is a 
 
 **Make an opener…** has the four new kinds along the top, each with its form (an event's date is typed, "24 Dec" or "24/12/2026", and the line under it says which day it read: `DateChip.ParseDay`), and a **Start and end** picker under the background (disabled for loops).
 
+## Also fixed
+
+- **A crash when a playing template was replaced** (`MotionPlayers.Start`). Picking templates one after another in the motion templates window replaced the preview's template while the drawing thread was still drawing it, and freed its pictures under it. `Stop` already waited for the drawing to finish; `Start` now does too. `MotionPlayersTests.ReplacingATemplateWhileItsBeingDrawnIsSafe` crashed the test run before the fix.
+
 ## For the Service builder
 
 The builder's `OpenerChoices.For(moment, style)` uses today's kinds. After merging, switch: welcome → `OpenerKind.Welcome` (set `Church`, `Subtitle` to the service's title), sermon → `OpenerKind.SermonTitle` (`Title`, `Subtitle` = series, `Speaker`, `Reference`), offering → `OpenerKind.Offering` (`Details` = how to give, `Picture` = a QR code), announcements → `Announcements` with `Look = "vibrant"`, events → `OpenerKind.Event`. Season palettes: `Palette = "Christmas Gold"`, `"Easter Morning"`, `"Harvest"`.
@@ -93,6 +97,10 @@ The builder's `OpenerChoices.For(moment, style)` uses today's kinds. After mergi
 - Self-test section **AdvancedMotion** (`Infrastructure/SelfTest.AdvancedMotion.cs`): pictures `am-…`.
 
 ## For PORTING.md
+
+**Ported line by line**
+
+- Nothing: there is no Mac twin of any of this.
 
 **Windows-only**
 

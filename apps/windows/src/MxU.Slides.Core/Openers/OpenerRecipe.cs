@@ -38,7 +38,8 @@ public enum OpenerKind
 }
 
 /// <summary>One card of an announcement loop.</summary>
-public sealed record AnnouncementCard(string Title = "", string Body = "", string? Picture = null);
+/// <param name="NoDateChip">Phase 19: true when the volunteer turned off the date chip the card would get from a date in its words.</param>
+public sealed record AnnouncementCard(string Title = "", string Body = "", string? Picture = null, bool NoDateChip = false);
 
 /// <summary>
 /// Everything that makes one opener: its kind, its look, the motion background behind it and the
@@ -167,7 +168,7 @@ public sealed record OpenerRecipe
         OpenerKind.Event => new()
         {
             Kind = kind, Look = "vibrant", Title = "Carol Night", EventTime = "6:30 pm", Place = "Main hall", Details = "Carols, mince pies and a warm welcome for all the family.",
-            EventDate = new DateOnly(2026, 12, 24), Seconds = 10,
+            Seconds = 10, // No date until one is typed: a sample date would go stale.
         },
         _ => new()
         {

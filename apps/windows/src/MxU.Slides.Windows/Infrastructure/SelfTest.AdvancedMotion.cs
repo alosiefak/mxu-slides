@@ -111,7 +111,7 @@ public sealed partial class SelfTest
         [
             ("am-01-welcome-cinematic", OpenerRecipe.For(OpenerKind.Welcome) with { Church = "Hope Chapel" }, 5),
             ("am-02-sermon-title-cinematic", OpenerRecipe.For(OpenerKind.SermonTitle), 5),
-            ("am-03-event-vibrant-photo", OpenerRecipe.For(OpenerKind.Event) with { Picture = photo }, 5),
+            ("am-03-event-vibrant-photo", OpenerRecipe.For(OpenerKind.Event) with { EventDate = new DateOnly(2026, 12, 24), Picture = photo }, 5),
             ("am-04-offering-serif-code", OpenerRecipe.For(OpenerKind.Offering) with { Picture = code }, 3),
             ("am-05-look-cinematic-bumper", OpenerRecipe.For(OpenerKind.Bumper) with { Look = "cinematic" }, 4),
             ("am-06-look-vibrant-announcements", OpenerRecipe.For(OpenerKind.Announcements) with
@@ -123,7 +123,7 @@ public sealed partial class SelfTest
                 Look = "vibrant", Cards = [new("Small Groups", "New groups start this month.\nSign up at the welcome desk.", photo)],
             }, 3),
             ("am-08-welcome-vibrant", OpenerRecipe.For(OpenerKind.Welcome) with { Look = "vibrant", Church = "Hope Chapel", Subtitle = "Youth Sunday" }, 5),
-            ("am-09-event-cinematic", OpenerRecipe.For(OpenerKind.Event) with { Look = "cinematic" }, 5),
+            ("am-09-event-cinematic", OpenerRecipe.For(OpenerKind.Event) with { EventDate = new DateOnly(2026, 12, 24), Look = "cinematic" }, 5),
         ];
         var drawn = await DrawOpenerFrames(wanted, 1920, 1080);
         foreach (var (name, pixels) in drawn) Write(BitmapSource.Create(1920, 1080, 96, 96, PixelFormats.Bgr32, null, pixels, 1920 * 4), name);
@@ -209,7 +209,7 @@ public sealed partial class SelfTest
         [
             (OpenerKind.Welcome, "am-20-window-welcome", r => r with { Church = "Hope Chapel" }, 4),
             (OpenerKind.SermonTitle, "am-21-window-sermon-title", r => r, 4),
-            (OpenerKind.Event, "am-22-window-event", r => r with { Picture = photo, Seconds = 6 }, 4),
+            (OpenerKind.Event, "am-22-window-event", r => r with { Picture = photo, Seconds = 6, EventDate = new DateOnly(2026, 12, 24) }, 4),
             (OpenerKind.Offering, "am-23-window-offering", r => r, 2),
         ];
         foreach (var (kind, name, fill, at) in kinds)

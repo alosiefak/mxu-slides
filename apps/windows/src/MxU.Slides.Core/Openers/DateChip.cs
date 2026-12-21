@@ -19,41 +19,54 @@ public sealed record DateChip(string Top, string Big, string Bottom)
     private static readonly string[] Months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
     private static readonly string[] Days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
-    private static readonly Regex DayMonth = new(@"\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    /// <summary>A word written as a name: "January" or "JANUARY", never "january" (so "10 may come" or "2 junior leaders" isn't a date).</summary>
+    private static string Named(params string[] words) =>
+        "(?:" + string.Join("|", words.Select(w => char.ToUpperInvariant(w[0]) + w[1..]).Concat(words.Select(w => w.ToUpperInvariant()))) + ")";
 
-    private static readonly Regex MonthDay = new(@"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    /// <summary>Whole month names and their usual short forms only: "Mar" or "March", never "Mark" or "married".</summary>
+    private static readonly string Month = Named("january", "jan", "february", "feb", "march", "mar", "april", "apr", "may", "june", "jun",
+        "july", "jul", "august", "aug", "september", "sept", "sep", "october", "oct", "november", "nov", "december", "dec") + @"\.?";
 
-    private static readonly Regex Weekday = new(@"\b(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(?:day|nesday|sday|urday|rsday)?s?\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly string Weekday = Named("monday", "mon", "tuesday", "tues", "tue", "wednesday", "wed", "thursday", "thurs", "thur", "thu",
+        "friday", "fri", "saturday", "sat", "sunday", "sun") + "s?";
 
-    private static readonly Regex Clock = new(@"\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // The weekday counts only when it's written right before its date or time ("Saturday 9 January",
+    // "Friday at 7 pm"), so "Sunday School ... Saturday 9 January" is a Saturday.
+    private static readonly Regex DayMonth = new($@"(?:\b(?<weekday>{Weekday}),?\s+(?:the\s+)?)?\b(?<day>\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?(?<month>{Month})(?![\w])",
+        RegexOptions.CultureInvariant);
+
+    // "Mark 4:35" isn't a date, and nor is "March 4:35": a number followed by ":" or "." and a digit is a verse.
+    private static readonly Regex MonthDay = new($@"(?:\b(?<weekday>{Weekday}),?\s+)?\b(?<month>{Month})\s+(?<day>\d{{1,2}})(?:st|nd|rd|th)?\b(?![:.]\d)",
+        RegexOptions.CultureInvariant);
+
+    private static readonly Regex Clock = new($@"\b(?<weekday>{Weekday})\s+(?:(?:at|from|evening|morning|afternoon|night|nights|evenings)\s+){{0,2}}(?<hour>\d{{1,2}})(?:[:.](?<minute>\d{{2}}))?\s*(?<half>am|pm|AM|PM)\b",
+        RegexOptions.CultureInvariant);
 
     /// <summary>
     /// Finds a date in an announcement's words, for a chip chosen automatically: "Saturday 9
     /// January", "Jan 9th", "Friday at 7 pm". A day and month makes "SAT / 9 / JAN" (the weekday
-    /// only if it's written); a weekday and a time makes "FRI / 7 / PM". Null when there's no date
-    /// worth a chip (a time on its own isn't one).
+    /// only if it's written just before them); a weekday and a time makes "FRI / 7 / PM". Months
+    /// and days must be written as names ("March", "Mar", not "march" or "Mark"), and a chapter
+    /// and verse is never a date. Null when there's no date worth a chip (a time on its own isn't one).
     /// </summary>
     public static DateChip? Find(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
-        var weekday = Weekday.Match(text);
-        var top = weekday.Success ? Days.First(d => weekday.Groups[1].Value.StartsWith(d, StringComparison.OrdinalIgnoreCase)).ToUpperInvariant() : "";
-        string? day = null, month = null;
-        if (DayMonth.Match(text) is { Success: true } dm) (day, month) = (dm.Groups[1].Value, dm.Groups[2].Value);
-        else if (MonthDay.Match(text) is { Success: true } md) (day, month) = (md.Groups[2].Value, md.Groups[1].Value);
-        if (day is not null && month is not null && int.TryParse(day, CultureInfo.InvariantCulture, out var number) && number is >= 1 and <= 31)
+        foreach (var match in new[] { DayMonth.Match(text), MonthDay.Match(text) })
         {
-            var name = Months.First(m => month.StartsWith(m, StringComparison.OrdinalIgnoreCase)).ToUpperInvariant();
-            return new DateChip(top, number.ToString(CultureInfo.InvariantCulture), name);
+            if (!match.Success || !int.TryParse(match.Groups["day"].Value, CultureInfo.InvariantCulture, out var number) || number is < 1 or > 31) continue;
+            var month = Months.First(m => match.Groups["month"].Value.StartsWith(m, StringComparison.OrdinalIgnoreCase)).ToUpperInvariant();
+            return new DateChip(DayOf(match), number.ToString(CultureInfo.InvariantCulture), month);
         }
-        if (top.Length > 0 && Clock.Match(text) is { Success: true } time)
-            return new DateChip(top, time.Groups[1].Value + (time.Groups[2].Success && time.Groups[2].Value != "00" ? ":" + time.Groups[2].Value : ""),
-                time.Groups[3].Value.ToUpperInvariant());
+        if (Clock.Match(text) is { Success: true } time && int.TryParse(time.Groups["hour"].Value, CultureInfo.InvariantCulture, out var hour) && hour is >= 1 and <= 12)
+            return new DateChip(DayOf(time), time.Groups["hour"].Value + (time.Groups["minute"].Success && time.Groups["minute"].Value != "00" ? ":" + time.Groups["minute"].Value : ""),
+                time.Groups["half"].Value.ToUpperInvariant());
         return null;
     }
+
+    private static string DayOf(Match match) => match.Groups["weekday"] is { Success: true } weekday
+        ? Days.First(d => weekday.Value.StartsWith(d, StringComparison.OrdinalIgnoreCase)).ToUpperInvariant()
+        : "";
 
     /// <summary>
     /// A day typed the way people write it ("24 Dec", "Thursday 24th December 2026", "24/12/2026",
