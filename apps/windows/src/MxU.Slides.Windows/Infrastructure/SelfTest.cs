@@ -295,6 +295,7 @@ public sealed partial class SelfTest(MainWindow window, MainViewModel model, str
             await Section("Whisper", WhisperCheck);
             await Section("Updates", UpdatesCheck);
             await Section("FollowSermon", FollowSermonCheck);
+            await Section("StreamOutput", StreamOutputCheck);
         }
         catch (Exception ex)
         {

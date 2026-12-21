@@ -174,7 +174,7 @@ internal sealed class StreamSetupWindow : Window
             var detail = d.IsPrimary ? "This laptop's own screen" : usedBy is not null ? $"In use: {usedBy.Name}" : $"{d.Width} × {d.Height} · free";
             wrap.Children.Add(Tile(Monitor(d.FriendlyName, inUse), d.FriendlyName, detail, display == device, !inUse, () => Choose(device, d.FriendlyName, colour, styleId), 160));
         }
-        wrap.Children.Add(Tile(Monitor("No cable yet", false), "No cable yet", "Set it up now and plug in later. Until then the stream shows in a window.", display is null, true,
+        wrap.Children.Add(Tile(Monitor("No cable yet", false), "No cable yet", "Set it up now. Plug in later and pick the display in Screens or here.", display is null, true,
             () => Choose(null, null, colour, styleId), 160));
         panel.Children.Add(wrap);
         var identify = EditorKit.Button("Identify displays", OutputManager.Identify);
@@ -205,7 +205,7 @@ internal sealed class StreamSetupWindow : Window
         var wrap = new WrapPanel();
         foreach (var (mode, title, detail) in new[]
                  {
-                     (KeyFeedMode.Blue, "Blue (recommended)", "Best for us: the church logo has green in it, and blue keeps it whole."),
+                     (KeyFeedMode.Blue, "Blue (recommended)", "Best for most churches: green in the words or logo stays whole. Avoid pure blue in your words."),
                      (KeyFeedMode.Green, "Green", "The usual colour. Anything green in the words or logo turns see-through."),
                      (KeyFeedMode.Black, "Black", "Only for plain white words. Dark boxes and shadows vanish too."),
                  })
@@ -313,7 +313,7 @@ internal sealed class StreamSetupWindow : Window
         return panel;
     }
 
-    private void Finish()
+    internal void Finish()
     {
         model.SetUpStream(display, displayName, colour, styleId);
         model.SetStreamAtem(follows && atemId is not null, atemId, input);
