@@ -125,6 +125,28 @@ public sealed partial class SelfTest
             ("am-08-welcome-vibrant", OpenerRecipe.For(OpenerKind.Welcome) with { Look = "vibrant", Church = "Hope Chapel", Subtitle = "Youth Sunday" }, 5),
             ("am-09-event-cinematic", OpenerRecipe.For(OpenerKind.Event) with { EventDate = new DateOnly(2026, 12, 24), Look = "cinematic" }, 5),
         ];
+        const string yoruba = "Ọlọ́run Ṣeun";
+        wanted =
+        [
+            .. wanted,
+            ("am-12-long-event-cinematic", OpenerRecipe.For(OpenerKind.Event) with
+            {
+                Look = "cinematic", EventDate = new DateOnly(2027, 1, 9), Title = "Sunday School Teachers Meeting and Training Morning",
+                EventTime = "10 am until 1 pm", Place = "The main hall", Picture = photo,
+                Details = "Bring your Bible and a notebook. Lunch is provided for everyone who comes along; please tell the office by Thursday.",
+            }, 5),
+            ("am-13-yoruba-bold", OpenerRecipe.For(OpenerKind.Bumper) with { Look = "bold", Title = yoruba, Subtitle = "Ẹ kú àbọ̀" }, 4),
+            ("am-14-yoruba-minimal", OpenerRecipe.For(OpenerKind.Bumper) with { Look = "minimal", Title = yoruba, Subtitle = "Ẹ kú àbọ̀" }, 4),
+            ("am-15-yoruba-cinematic-arriving", OpenerRecipe.For(OpenerKind.Welcome) with { Title = "Ẹ kú àbọ̀", Church = "Ìjọ Ọlọ́run", Subtitle = "Ìsìn Ọpẹ́" }, 1.6),
+            ("am-16-split-loop-drift", OpenerRecipe.For(OpenerKind.Announcements) with
+            {
+                Look = "serif", CardSeconds = 10, Cards = [new("Small Groups", "New groups start on 10 January.\nSign up at the welcome desk.", photo)],
+            }, 3.75),
+            ("am-17-old-look-chip", OpenerRecipe.For(OpenerKind.Announcements) with
+            {
+                Look = "broadcast", Cards = [new("Youth Night", "Friday at 7 pm in the hall.\nGames, food and a short talk.")],
+            }, 3),
+        ];
         var drawn = await DrawOpenerFrames(wanted, 1920, 1080);
         foreach (var (name, pixels) in drawn) Write(BitmapSource.Create(1920, 1080, 96, 96, PixelFormats.Bgr32, null, pixels, 1920 * 4), name);
         Check($"each new kind and look draws its words at full size ({drawn.Count(d => HasWords(d.Pixels))} of {wanted.Length})", drawn.All(d => HasWords(d.Pixels)));
@@ -221,7 +243,22 @@ public sealed partial class SelfTest
             Save(editor, name);
             Check($"the window makes a {kind} with a moving preview ({editor.Summary})", editor.Plan.Recipe.Kind == kind && editor.Preview.FramesShown > 5);
         }
+        // On a 1080p laptop at 150 % the window is about 1256 × 648: Start and end can still be reached.
+        var (width, height) = (editor.Width, editor.Height);
+        (editor.Width, editor.Height) = (1256, 648);
         editor.Pick(OpenerKind.Event);
+        await Delay(400);
+        var dateBox = Descendants<TextBox>(editor).FirstOrDefault(b => b.Tag as string == "24 December");
+        dateBox?.Focus();
+        if (dateBox is not null) dateBox.Text = "Saturday 9th January 2027";
+        editor.Preview.Seek(4);
+        await OpenerSettle(editor);
+        Save(editor, "am-25-window-small-typed-date");
+        Check("a typed date becomes the event's day", editor.Plan.Recipe.EventDate == new DateOnly(2027, 1, 9));
+        var picker = Descendants<ComboBox>(editor).FirstOrDefault(c => c.Items.OfType<ComboBoxItem>().Any(i => i.Content as string == "A smooth push"));
+        var reachable = picker is not null && Descendants<ScrollViewer>(editor).Any(v => v.IsAncestorOf(picker) && v.ScrollableHeight >= 0);
+        Check("on a small window, Start and end is in a part that scrolls", reachable);
+        (editor.Width, editor.Height) = (width, height);
         var made = await Within(editor.MakeAsync(replaceExisting: false), TimeSpan.FromMinutes(3));
         Check("an Event card is made and filed: 6 seconds, plays once, named for its title", made is { Classification: MediaClassification.Foreground, Loops: false, FileStatus: MediaFileStatus.Ready, Name: "Carol Night · Event" }
             && Math.Abs((made.DurationSeconds ?? 0) - 6) < 0.1 && model.OpenerRecipeOf(made) is { Kind: OpenerKind.Event, EventDate: not null });

@@ -55,12 +55,26 @@ Announcement loops now choose a layout per card: a photo gets the split, words w
 - **Words** are still drawn once per line into a *sprite* (with its shadow). For kinetic type the sprite is also cut into pieces (`Units`): each word or letter's slice, meeting its neighbour halfway, so the slices tile the sprite exactly. A moving letter is just its slice drawn somewhere else. At rest the whole sprite is drawn in one go.
 - A title in a look with a sweep or glow keeps two more copies: **bare** (no shadow), which the light band tints through a layer with `SrcIn`, and **blurred**, added with `Plus` for the glow.
 - **Particles** are drawn into the background's own half-size picture, before it's enlarged: they're soft, so nothing is lost, and it's a quarter of the work.
-- **Grain** is one tile of noise, laid over the picture with the *overlay* blend at a different (but fixed) place each frame, shared among the crew's threads.
+- **Grain** is one tile of noise, laid with the *overlay* blend into the background's half-size picture (a quarter of the work of laying it over the whole frame) at a different (but fixed) place each frame.
 - The **camera** is a canvas transform per layer; the background is drawn a touch bigger when the look drifts, so no edge ever shows.
 
 ### Render speed
 
-Measured on this PC by the self-test (`INFO 1080p …` lines in its report; 1920 × 1080, 30 fps, including H.264 encoding). See the report for the run's own numbers; on the day this was written they were Welcome (Cinematic) 2.9, Sermon title (Cinematic) 2.7, Event (Vibrant) 2.1 and Offering (Serif) 1.9 **seconds of work per second of video**, the same order as today's openers, whose motion background alone takes 22–28 ms a frame here. The Phase 19 additions cost about 5–10 ms a frame on top (most of it while words are arriving). So a 10-second welcome takes about 30 seconds to make, in the background, at low priority. Neither the old nor the new openers reach real time on this laptop; the motion background is the part to speed up if that is ever needed.
+Seconds of work per second of 1080p video (30 fps, H.264 encoding included), Release build, on this laptop. The PC was busy with other work while this was measured, so single runs swing by up to a third; the old kinds are the middle of three runs each, taken in turns on `main` and on this branch:
+
+| Opener | `main` | Phase 19 |
+|---|---|---|
+| Series bumper, Clean | 1.06 | 1.15 |
+| Series bumper, Bold | 1.29 | 1.46 |
+| Series bumper, Serif | 0.92 | 1.05 |
+| Countdown 0:10, Bold | 1.80 | 1.23 |
+| Announcement loop, Clean | 1.23 | 0.97 |
+| Welcome, Cinematic | | 1.63 |
+| Sermon title, Cinematic | | 1.52 |
+| Event, Vibrant | | 1.19 |
+| Offering, Serif | | 0.99 |
+
+The old kinds cost about the same as before (the differences are within the noise, at most about a tenth more for the bumper's new motion). Cinematic is the costliest look; moving its film grain into the half-size background picture took it from about 2.0 to about 1.6. Neither `main` nor this branch reaches real time on this laptop for every look: the motion background (Phase 13) is most of each frame. The self-test's `INFO 1080p` lines are a Debug build and read higher.
 
 ## Transitions inside the video
 
@@ -79,6 +93,20 @@ Speaker Strap, Sermon Point, Announcement Card, Offering and Welcome. Each is a 
 ## The window
 
 **Make an opener…** has the four new kinds along the top, each with its form (an event's date is typed, "24 Dec" or "24/12/2026", and the line under it says which day it read: `DateChip.ParseDay`), and a **Start and end** picker under the background (disabled for loops).
+
+## After the review
+
+A read-only review found these, now fixed:
+
+- **Date chips**: a month or a day counts only as a name ("March", "Mar", "MARCH", never "march", "Mark", "married" or "may"); a weekday counts only when it's written right before its date or time, so "Sunday School … Saturday 9 January" is a Saturday; a chapter and verse ("Mark 4:35") is never a date. Each announcement card has a tick box to turn its chip off (`AnnouncementCard.NoDateChip`, in the recipe, a Windows extra). The chip's weekday and month are bigger and heavier, to read from the back. The Event sample has no date until one is typed, so it never goes stale.
+- **Yoruba**: text is composed (NFC) first; an accent that is still its own character takes no tracking and belongs to its letter's piece, so in the spread-letter looks it sits on its letter and arrives with it.
+- **Particles**: bokeh and dust leave the screen before they wrap round; a loop shorter than 12 s keeps its bokeh swaying in place and its embers slow, and the camera drifts less.
+- **Tall cards** shrink to fit inside the title-safe area, or between the cinema bars with room for the push.
+- **The photo split** is taller than the screen, so the drift never shows a strip of background; its edge shadow fades to see-through black, not grey.
+- **Starter templates**: every typed word is in Montserrat (which has ẹ ọ ṣ and the tone marks); the lines that matter are 34 px or more; everything sits inside the 5 % title-safe margin; parts that looked alike now have their own colour fields; Welcome has a dark plate behind its words and no glow (a keyer and a bright camera picture both need that), and one rule above the kicker instead of two beside it.
+- **The window**: the middle column scrolls (a 1080p laptop at 150 % cuts it off otherwise) and the chosen look scrolls into view; the event's date is typed.
+- **A template restarted under the same id** on the screens is copied whole the next time (`MediaHub.Motion`), not just the part that changed.
+- **A blank title** on a Sermon title or Event leaves no gap.
 
 ## Also fixed
 

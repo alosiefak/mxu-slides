@@ -111,11 +111,15 @@ public sealed partial class OpenerRenderer : IDisposable
             background.Render(frame.BackgroundPhase, ((grain % plan.FrameCount) + plan.FrameCount) % plan.FrameCount, MotionPixelFormat.Bgra32, backgroundPixels);
             // The particles go into the background's own (half-size) picture: they're soft, so
             // nothing is lost, and it's a quarter of the work of drawing them over the full frame.
-            if (frame.Particles is { Count: > 0 } particles)
+            // The film grain too: it's in the picture behind the words, at a quarter of the cost of
+            // laying it over the whole frame (Phase 19's speed review), and it shrinks with the preview.
+            var loopFrame = ((grain % plan.FrameCount) + plan.FrameCount) % plan.FrameCount;
+            if (frame.Particles is { Count: > 0 } || style.Grain)
             {
                 using var onBackground = new SKCanvas(backgroundBitmap);
+                if (style.Grain) DrawGrain(onBackground, background.Width, background.Height, loopFrame);
                 onBackground.Scale(background.Width / (float)Width);
-                DrawParticles(onBackground, particles);
+                if (frame.Particles is { Count: > 0 } particles) DrawParticles(onBackground, particles);
                 onBackground.Flush();
             }
             backgroundBitmap.NotifyPixelsChanged();
@@ -154,8 +158,7 @@ public sealed partial class OpenerRenderer : IDisposable
         }
 
         if (frame.Letterbox > 0) DrawLetterbox(canvas, frame.Letterbox);
-        // The grain follows the frame's number round a loop too, so a loop's last frame leads into its first.
-        if (style.Grain) DrawGrain(target, ((grain % plan.FrameCount) + plan.FrameCount) % plan.FrameCount);
+
         if (frame.Black > 0)
         {
             using var black = new SKPaint { Color = SKColors.Black.WithAlpha(Alpha(frame.Black)) };
@@ -626,8 +629,7 @@ public sealed partial class OpenerRenderer : IDisposable
             {
                 if (IsMark(runes[i]))
                 {
-                    if (pieces.Count > 0 && open) pieces[^1] = (pieces[^1].Left, Math.Max(pieces[^1].Right, right + widths[i]));
-                    continue;
+                    continue; // drawn centred over its letter, inside the letter's piece
                 }
                 var space = System.Text.Rune.IsWhiteSpace(runes[i]);
                 var (from, to) = (at, at + widths[i]);
@@ -697,45 +699,68 @@ public sealed partial class OpenerRenderer : IDisposable
         return pieces;
     }
 
-    /// <summary>A line's width with <paramref name="tracking"/> ems added between its letters (not after the last).</summary>
-    private static float Measure(SKFont font, string text, float tracking) =>
-        text.Length == 0 ? 0 : font.MeasureText(text) + tracking * font.Size * Math.Max(0, text.EnumerateRunes().Count(r => !IsMark(r)) - 1);
+    /// <summary>A line's width with <paramref name="tracking"/> ems added between its letters (not after the last). An accent typed on its own takes no room.</summary>
+    private static float Measure(SKFont font, string text, float tracking)
+    {
+        if (text.Length == 0) return 0;
+        var runes = text.EnumerateRunes().ToList();
+        var widths = font.GetGlyphWidths(text);
+        if (widths.Length != runes.Count) return font.MeasureText(text) + tracking * font.Size * Math.Max(0, runes.Count - 1);
+        var letters = 0;
+        var width = 0f;
+        for (var i = 0; i < runes.Count; i++)
+        {
+            if (IsMark(runes[i])) continue;
+            width += widths[i];
+            letters++;
+        }
+        return width + tracking * font.Size * Math.Max(0, letters - 1);
+    }
 
     /// <summary>An accent that sits on the letter before it (a combining mark): it takes no tracking and is never a piece of its own.</summary>
     internal static bool IsMark(System.Text.Rune rune) => System.Text.Rune.GetUnicodeCategory(rune) is
         System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.SpacingCombiningMark or System.Globalization.UnicodeCategory.EnclosingMark;
 
-    /// <summary>Draws a line with extra (or less) space between its letters: each glyph is placed by hand, its own width plus the tracking along from the last.</summary>
+    /// <summary>
+    /// Draws a line, each glyph placed by hand when it needs to be: with extra (or less) space
+    /// between its letters (tracking), or with an accent typed as its own character (Yoruba's
+    /// ọ̀, ẹ́ have no single character). Skia's plain text drawing doesn't move such an accent onto
+    /// its letter (that's a text shaper's job, which the app doesn't have), so it's centred over
+    /// its letter here, and lifted over a capital, which is taller than the small letters it was drawn for.
+    /// </summary>
     private static void DrawTracked(SKCanvas canvas, SKFont font, string text, float x, float baseline, float tracking, SKPaint paint)
     {
         if (text.Length == 0) return;
-        var widths = font.GetGlyphWidths(text);
-        if (tracking == 0 || widths.Length != font.CountGlyphs(text))
-        {
-            canvas.DrawText(text, x, baseline, SKTextAlign.Left, font, paint);
-            return;
-        }
+        var widths = font.GetGlyphWidths(text, out var bounds);
         var runes = text.EnumerateRunes().ToList();
-        if (runes.Count != widths.Length)
+        var marks = runes.Any(IsMark);
+        if ((tracking == 0 && !marks) || widths.Length != runes.Count)
         {
             canvas.DrawText(text, x, baseline, SKTextAlign.Left, font, paint);
             return;
         }
-        // An accent typed as its own character goes where the font means it to: at the end of its
-        // letter, with no tracking before it (else it would hang in the gap after the letter).
+        var metrics = font.Metrics;
+        var lift = Math.Max(0, metrics.CapHeight - metrics.XHeight);
         var positions = new SKPoint[widths.Length];
         var at = 0f;
-        var right = 0f;
+        var (baseLeft, baseWidth, baseIsCapital, stacked) = (0f, 0f, false, 0f);
         for (var i = 0; i < widths.Length; i++)
         {
             if (IsMark(runes[i]))
             {
-                positions[i] = new SKPoint(right, 0);
+                var ink = bounds[i];
+                var above = ink.Bottom < -metrics.XHeight * 0.5f;
+                // Centred over the letter; above a capital, up by the difference between a capital and a small letter;
+                // a second accent on the same letter goes above the first.
+                var y = above ? -(baseIsCapital ? lift : 0) - stacked : 0;
+                positions[i] = new SKPoint(baseLeft + baseWidth / 2 - (ink.Left + ink.Right) / 2, y);
+                if (above) stacked += ink.Height * 1.1f;
                 continue;
             }
             positions[i] = new SKPoint(at, 0);
-            right = at + widths[i];
-            at = right + tracking * font.Size;
+            (baseLeft, baseWidth, stacked) = (at, widths[i], 0f);
+            baseIsCapital = System.Text.Rune.IsUpper(runes[i]) || (System.Text.Rune.IsLetter(runes[i]) && bounds[i].Top < -metrics.XHeight * 1.15f && !System.Text.Rune.IsLower(runes[i]));
+            at += widths[i] + tracking * font.Size;
         }
         using var blob = SKTextBlob.CreatePositioned(text, font, positions);
         if (blob is not null) canvas.DrawText(blob, x, baseline, paint);

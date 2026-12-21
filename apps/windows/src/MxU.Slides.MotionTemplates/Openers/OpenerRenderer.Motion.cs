@@ -152,20 +152,17 @@ public sealed partial class OpenerRenderer
     }
 
     /// <summary>Film grain: the noise tile, laid over the whole picture at a different place each frame (the same place for the same frame).</summary>
-    private void DrawGrain(LottieFrame target, long frame)
+    private void DrawGrain(SKCanvas canvas, int width, int height, long frame)
     {
         if (grainTile is null) return;
+        // The grain follows the frame's number round a loop too, so a loop's last frame leads into its first.
         var hash = (ulong)frame * 0x9E3779B97F4A7C15UL;
         var (dx, dy) = ((float)(hash >> 40 & 0xFF), (float)(hash >> 24 & 0xFF));
-        // Grain is a property of the film, not the screen: on a small preview it's scaled down with the picture.
-        var scale = Math.Max(1f, Height / 1080f * 1.5f);
-        using var shader = SKShader.CreateImage(grainTile, SKShaderTileMode.Repeat, SKShaderTileMode.Repeat,
-            SKMatrix.CreateScale(scale, scale).PostConcat(SKMatrix.CreateTranslation(dx, dy)));
-        Banded(target, part =>
-        {
-            using var paint = new SKPaint { Shader = shader, BlendMode = SKBlendMode.Overlay, Color = SKColors.White.WithAlpha(34) };
-            part.DrawRect(0, 0, Width, Height, paint);
-        });
+        // Drawn into the background's picture (half the frame's size at 1080p): one grain is one of its
+        // pixels, two of the video's, and it's scaled with the picture in a small preview.
+        using var shader = SKShader.CreateImage(grainTile, SKShaderTileMode.Repeat, SKShaderTileMode.Repeat, SKMatrix.CreateTranslation(dx, dy));
+        using var paint = new SKPaint { Shader = shader, BlendMode = SKBlendMode.Overlay, Color = SKColors.White.WithAlpha(40) };
+        canvas.DrawRect(0, 0, width, height, paint);
     }
 
     /// <summary>A burst of soft light: white in the middle, warm towards the edges, added to what's there.</summary>
