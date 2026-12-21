@@ -134,6 +134,8 @@ public sealed partial class SelfTest
                 && service.Items.Where(i => i.ItemKind != ServiceItemKind.Header).All(i => i.MxuDescription is { Length: > 0 } && i.MxuNotes?.Any(n => n.Label == "You do") == true));
             Check("the library song is in the service and the new song was made from the lyrics",
                 service.Items.Any(i => i.RefId == faithful.Id) && model.Library.All<Presentation>().Any(p => p.Name == "River of Mercy" && p.Folder == MainViewModel.BuilderFolder));
+            var stop = Descendants<Button>(builder).FirstOrDefault(b => b.Content as string == "Stop making videos");
+            Check("while videos are being made the window has Stop making videos", job.Finished || stop is { IsVisible: true });
             Check("the videos still being made are rows that say so", service.Items.Any(i => i.Name.Contains("(making", StringComparison.Ordinal)) && job.Making.Count > 0);
             var readingItem = service.Items.FirstOrDefault(i => i.Name == reading.Title && i.ItemKind == ServiceItemKind.Presentation);
             var readingDeck = readingItem is null ? null : model.Library.Get<Presentation>(readingItem.RefId);
@@ -166,8 +168,6 @@ public sealed partial class SelfTest
             await Until(() => job.Making.Contains(deepName), making => !making, 240_000);
             Check("the made background reaches the reading's first slide",
                 !job.Making.Contains(deepName) && model.Library.Get<Presentation>(readingDeck!.Id)!.Slides[0].Actions!.Any(a => a.Kind == SlideActionKind.FireMedia));
-            var stop = Descendants<Button>(builder).FirstOrDefault(b => b.Content as string == "Stop making videos");
-            Check("while videos are being made the window has Stop making videos", stop is { IsVisible: true });
             model.StopServiceBuildVideos();
             await Task.WhenAny(job.Done, Task.Delay(60_000));
             var stopped = model.Library.Get<Service>(service.Id);
