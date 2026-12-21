@@ -181,6 +181,7 @@ public sealed partial class MainViewModel
         {
             mine.Hear(heard, cancel);
             if (!heard.FromGrammar) dispatcher.BeginInvoke(() => SpotterSays(heard: heard.Text));
+            if (!heard.FromGrammar) dispatcher.BeginInvoke(() => FollowHear(heard)); // Phase 22: Follow the sermon hears the same words
         };
         ears.Ready += language => dispatcher.BeginInvoke(() => SpotterSays(status: $"Listening ({language}, on this PC only)"));
         ears.Failed += problem => dispatcher.BeginInvoke(() =>

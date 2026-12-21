@@ -163,6 +163,18 @@ public sealed class MakeSlidesWindow : Window
         panel.Children.Add(Check("Keep underlines", map.Options.KeepUnderlines, (o, v) => o with { KeepUnderlines = v }));
         panel.Children.Add(Check("(Asides) go to the slide notes", map.Options.ParenthesesToNotes, (o, v) => o with { ParenthesesToNotes = v }));
         panel.Children.Add(Check("Pictures together", map.Options.PicturesTogether, (o, v) => o with { PicturesTogether = v }));
+        // Phase 22: this PC's choice, not the shared design map (a Mac has no Quote look).
+        var quote = new CheckBox
+        {
+            Content = "Points and quotes as Quote cards", IsChecked = model.Settings.MakeSlidesQuoteLook, Margin = new Thickness(0, 0, 16, 6),
+            ToolTip = "This computer's choice, not shared. Each point gets its own card: a large serif line with one word in gold, a small label above and a soft light behind. Off: the theme's own designs.",
+        };
+        quote.Click += (_, _) =>
+        {
+            model.Settings.MakeSlidesQuoteLook = quote.IsChecked == true;
+            model.Settings.Save();
+        };
+        panel.Children.Add(quote);
         var blanks = EditorKit.Picker([new("None", "No blank slides"), new("AfterPassage", "A blank after each passage"), new("AfterSlide", "A blank after each slide")],
             map.Blanks.ToString(), id =>
             {
@@ -367,7 +379,8 @@ public sealed class MakeSlidesWindow : Window
     private void Make()
     {
         var deck = model.MakeSlides(new MainViewModel.MakeSlidesRequest(
-            note, Chosen(), themeId, overrides, new Dictionary<string, NoteSlideBuilder.SwitchOverride>(), destination, autoMark));
+            note, Chosen(), themeId, overrides, new Dictionary<string, NoteSlideBuilder.SwitchOverride>(), destination, autoMark,
+            QuoteLook: model.Settings.MakeSlidesQuoteLook));
         model.Notice = $"Made {deck.Slides.Count} slides in “{deck.Name}” from the note.";
         Close();
     }
