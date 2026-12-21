@@ -21,6 +21,10 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.13" />
     <!-- MIT. Windows' desktop speech recognizer (SAPI), which works with no internet. -->
     <PackageReference Include="System.Speech" Version="10.0.15" />
+    <!-- MIT. Whisper (whisper.cpp) for .NET: the more accurate recognizer, run on this PC (Phase 20). -->
+    <PackageReference Include="Whisper.net" Version="1.9.6" />
+    <!-- MIT. whisper.cpp built for the processor (no GPU): four native DLLs per platform. -->
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" />
   </ItemGroup>
 
   <ItemGroup>
