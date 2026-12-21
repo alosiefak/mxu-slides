@@ -264,7 +264,8 @@ public static class ServiceDesigner
             }
             case Moment.Announcements or Moment.Notices or Moment.WalkIn when row.Content.Key == "announcements":
             {
-                var made = OpenerChoices.For(row.Moment, style, new OpenerAsk(name, row.Moment == Moment.WalkIn ? name : "", Cards: choices.Announcements))!;
+                // The same ask for the walk-in, the announcements and the walk-out, so one video serves all three.
+                var made = OpenerChoices.For(Moment.Announcements, style, new OpenerAsk(name, name, Cards: choices.Announcements))!;
                 return row with { Opener = made, MotionChoices = [Pick.None] };
             }
             case Moment.Offering:

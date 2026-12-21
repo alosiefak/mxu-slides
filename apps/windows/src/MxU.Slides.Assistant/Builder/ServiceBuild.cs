@@ -12,7 +12,8 @@ namespace MxU.Slides.Assistant.Builder;
 /// <param name="MediaId">The video that is the moment itself: a countdown, an opener, the announcement loop.</param>
 /// <param name="BackgroundId">The background, when it needs a row of its own (before a library song) or is the moment (the walk-in).</param>
 /// <param name="Making">The name of a video still being made for this row, shown as "making…".</param>
-public sealed record RowParts(string? PresentationId = null, string? MediaId = null, string? BackgroundId = null, string? Making = null);
+/// <param name="BackgroundMaking">The name of a background still being made for a library song's background row.</param>
+public sealed record RowParts(string? PresentationId = null, string? MediaId = null, string? BackgroundId = null, string? Making = null, string? BackgroundMaking = null);
 
 /// <summary>
 /// Turns a design into an ordinary shared service: headers for the parts of the service, then
@@ -23,29 +24,44 @@ public sealed record RowParts(string? PresentationId = null, string? MediaId = n
 /// </summary>
 public static class ServiceBuild
 {
-    public static Service Make(ServiceDesign design, Func<DesignRow, RowParts> parts, string? id = null)
+    /// <summary>The service, and which service row each designed row became (its own, and its background row), for finishing "making…" rows later.</summary>
+    public sealed record Built(Service Service, Dictionary<int, string> ItemOf, Dictionary<int, string> BackgroundOf);
+
+    public static Service Make(ServiceDesign design, Func<DesignRow, RowParts> parts, string? id = null) => Build(design, parts, id).Service;
+
+    public static Built Build(ServiceDesign design, Func<DesignRow, RowParts> parts, string? id = null)
     {
         var items = new List<ServiceItem>();
+        var itemOf = new Dictionary<int, string>();
+        var backgroundOf = new Dictionary<int, string>();
         foreach (var row in design.Rows)
         {
             if (row.Section is { } section)
                 items.Add(new ServiceItem { Id = LibraryStore.NewId(), ItemKind = ServiceItemKind.Header, Name = section, RefId = "" });
             var made = parts(row);
             // A library song can't carry its background, so the background gets a row of its own just before it.
-            if (row.Content.Kind == "song" && made.BackgroundId is { } background)
-                items.Add(Noted(new ServiceItem
+            if (row.Content.Kind == "song" && (made.BackgroundId is not null || made.BackgroundMaking is not null))
+            {
+                var background = Noted(new ServiceItem
                 {
-                    Id = LibraryStore.NewId(), ItemKind = ServiceItemKind.Media, Name = $"Background · {row.Background.Label}", RefId = background,
-                }, row, "Press as the music starts, then the song."));
-            items.Add(Noted(Item(row, made), row));
+                    Id = LibraryStore.NewId(), Name = $"Background · {row.Background.Label}",
+                    ItemKind = made.BackgroundId is null ? ServiceItemKind.Info : ServiceItemKind.Media, RefId = made.BackgroundId ?? "",
+                }, row, "Press as the music starts, then the song.");
+                if (made.BackgroundId is null) background.Name += $" (making {made.BackgroundMaking}…)";
+                items.Add(background);
+                backgroundOf[row.Number] = background.Id;
+            }
+            var item = Noted(Item(row, made), row);
+            items.Add(item);
+            itemOf[row.Number] = item.Id;
         }
-        return new Service
+        return new Built(new Service
         {
             Id = id ?? LibraryStore.NewId(),
             Name = design.ServiceName,
             ServiceDate = design.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             Items = items,
-        };
+        }, itemOf, backgroundOf);
     }
 
     private static ServiceItem Item(DesignRow row, RowParts made)

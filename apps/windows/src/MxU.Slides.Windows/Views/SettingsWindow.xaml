@@ -162,6 +162,8 @@
         <v:ConnectSettingsSection xmlns:v="clr-namespace:MxU.Slides.Windows.Views" />
         <!-- The AI assistant: its key, switch, model, costs and log (Views/Assistant/AssistantSettingsSection.cs). -->
         <a:AssistantSettingsSection xmlns:a="clr-namespace:MxU.Slides.Windows.Views.Assistant" x:Name="AssistantPanel" />
+        <!-- The Service builder: the motion library folder, start time, doors open, second translation (Views/ServiceBuilder/ServiceBuilderSettingsSection.cs). -->
+        <b:ServiceBuilderSettingsSection xmlns:b="clr-namespace:MxU.Slides.Windows.Views.ServiceBuilder" x:Name="ServiceBuilderPanel" />
 
         <TextBlock Text="LIBRARY" Style="{StaticResource SectionLabel}" Margin="0,18,0,6" />
         <TextBlock x:Name="LibraryPath" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,6" />
