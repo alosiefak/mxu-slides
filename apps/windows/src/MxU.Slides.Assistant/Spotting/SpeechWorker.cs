@@ -58,7 +58,21 @@ public static class SpeechWorker
         // for references, and it halves the work.
         var at = Array.IndexOf(args, WavSwitch);
         var wav = at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
-        var worker = new Thread(() => Run(wav, wav is null ? Console.OpenStandardInput() : null, output, CancellationToken.None, referencesToo: wav is null)) { Name = "Speech recognizer" };
+        var engine = Array.IndexOf(args, WhisperWorker.EngineSwitch) is var n && n >= 0 && n + 1 < args.Length ? SpeechEngines.Parse(args[n + 1]) : SpeechEngine.Windows;
+        var m = Array.IndexOf(args, WhisperWorker.ModelSwitch);
+        var model = m >= 0 && m + 1 < args.Length ? args[m + 1] : null;
+        var worker = new Thread(() =>
+        {
+            var input = wav is null ? Console.OpenStandardInput() : null;
+            // Whisper first when asked for. If it can't load, it has read none of the sound, so
+            // Windows' recognizer listens to the same sound instead, and the app is told why.
+            if (engine == SpeechEngine.Whisper && model is not null)
+            {
+                if (WhisperWorker.Run(model, wav, input, output, CancellationToken.None, out var problem)) return;
+                output.WriteLine(JsonSerializer.Serialize(new { t = "note", message = $"Whisper couldn't start ({problem}), so Windows' recognizer is listening." }));
+            }
+            Run(wav, input, output, CancellationToken.None, referencesToo: wav is null);
+        }) { Name = "Speech recognizer" };
         worker.Start();
         worker.Join();
         return true;

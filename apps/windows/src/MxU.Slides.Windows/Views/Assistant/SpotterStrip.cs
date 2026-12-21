@@ -33,7 +33,7 @@ public sealed class SpotterStrip : UserControl
     public SpotterStrip(MainViewModel model)
     {
         this.model = model;
-        listen.ToolTip = "Listens to the preacher with Windows' own speech recognizer, on this computer only, and offers each Bible passage named. You press Enter to show one.";
+        listen.ToolTip = "Listens to the preacher with the speech recognizer chosen beside it (Windows' own, or Whisper), on this computer only, and offers each Bible passage named. You press Enter to show one.";
         listen.Click += async (_, _) =>
         {
             if (listen.IsChecked == true) await model.StartSpotterAsync();
@@ -42,6 +42,9 @@ public sealed class SpotterStrip : UserControl
         var top = new DockPanel();
         DockPanel.SetDock(listen, Dock.Left);
         top.Children.Add(listen);
+        DockPanel.SetDock(engines, Dock.Left);
+        top.Children.Add(engines);
+        DrawEngines();
         var inputs = InputPicker();
         DockPanel.SetDock(inputs, Dock.Left);
         top.Children.Add(inputs);
@@ -53,6 +56,7 @@ public sealed class SpotterStrip : UserControl
         top.Children.Add(status);
         var panel = new StackPanel();
         panel.Children.Add(top);
+        panel.Children.Add(note);
         panel.Children.Add(heard);
         panel.Children.Add(spots);
         card = new Border
@@ -65,13 +69,57 @@ public sealed class SpotterStrip : UserControl
         {
             model.SpotterChanged += Draw;
             model.Scripture.Changed += Draw; // which passage is in the box
+            model.SpeechEngineChanged += DrawEngines;
+            DrawEngines();
             Draw();
         };
         Unloaded += (_, _) =>
         {
             model.SpotterChanged -= Draw;
             model.Scripture.Changed -= Draw;
+            model.SpeechEngineChanged -= DrawEngines;
         };
+    }
+
+    // MARK: Which recognizer (Phase 20)
+
+    private readonly ComboBox engines = new() { MinWidth = 170, Margin = new Thickness(0, 0, 10, 0) };
+    private readonly TextBlock note = new() { FontSize = 11, Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap };
+    private bool drawingEngines;
+
+    /// <summary>The recognizer picker (the self-test reads it).</summary>
+    public ComboBox EnginePicker => engines;
+
+    private readonly ComboBoxItem windowsItem = new() { Content = "Windows (built in)", Tag = SpeechEngine.Windows, ToolTip = "Windows' own speech recognizer: always there, but weaker on real preaching." };
+    private readonly ComboBoxItem whisperItem = new() { Content = "Whisper (more accurate)", Tag = SpeechEngine.Whisper };
+
+    // "Windows (built in)" or "Whisper (more accurate)". Whisper is greyed, with the reason, when
+    // its model file isn't there; Listen then uses Windows'.
+    private void DrawEngines()
+    {
+        if (engines.Items.Count == 0)
+        {
+            engines.Items.Add(windowsItem);
+            engines.Items.Add(whisperItem);
+            // A greyed item's tooltip would otherwise never show, and it holds the reason.
+            ToolTipService.SetShowOnDisabled(whisperItem, true);
+            engines.SelectionChanged += async (_, _) =>
+            {
+                if (drawingEngines || engines.SelectedItem is not ComboBoxItem { Tag: SpeechEngine chosen }) return;
+                await model.SetSpeechEngineAsync(chosen);
+            };
+        }
+        drawingEngines = true;
+        var why = model.WhisperUnavailable;
+        whisperItem.IsEnabled = why is null;
+        whisperItem.ToolTip = why is null
+            ? $"Whisper, on this computer only, from {model.WhisperModelFile}. English only: it does not understand Yoruba."
+            : $"Can't be used: {why}. Set the model file in Settings › Assistant.";
+        engines.SelectedItem = model.SpeechEngineChosen == SpeechEngine.Whisper && why is null ? whisperItem : windowsItem;
+        engines.ToolTip = why is null
+            ? "Which speech recognizer listens. Whisper is more accurate and English only (not Yoruba); both stay on this computer."
+            : $"Which speech recognizer listens. Whisper can't be used: {why}.";
+        drawingEngines = false;
     }
 
     private ComboBox InputPicker()
@@ -120,20 +168,30 @@ public sealed class SpotterStrip : UserControl
         return picker;
     }
 
+    // Whisper's pace: under 1 s of work for each second of speech keeps up; over it, sound is dropped.
+    private string Pace() => model.SpotterPace <= 0 ? "" : string.Create(CultureInfo.InvariantCulture,
+        $" · Whisper: {model.SpotterPace:0.00} s of work a second{(model.SpotterDropped > 0 ? $", {model.SpotterDropped} behind and dropped" : "")}");
+
     private void Draw()
     {
         listen.IsChecked = model.SpotterListening;
         status.Text = model.SpotterStatus;
         status.Foreground = EditorKit.Res<Brush>("MutedText");
+        // Whisper was chosen but Windows' recognizer is listening, and why.
+        note.Text = model.SpotterListening ? model.SpotterNote ?? "" : "";
+        note.Visibility = note.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        note.Foreground = EditorKit.Res<Brush>("Warn");
         // The last sentence as the recognizer wrote it, so the operator can see how well it is hearing.
         heard.Text = model.SpotterListening && model.SpotterHeard.Length > 0 ? $"Last heard: “{model.SpotterHeard}”" : "";
         heard.Visibility = heard.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         heard.Foreground = EditorKit.Res<Brush>("FaintText");
         // Of one core, and of the whole PC, so "9%" isn't read as a tenth of the laptop.
         cpu.Text = model.SpotterListening
-            ? string.Create(CultureInfo.InvariantCulture, $"Speech recognition: {model.SpotterCpu:0}% of one core ({model.SpotterCpu / Environment.ProcessorCount:0.0}% of this PC){(model.SpotterAsked > 0 ? $" · {model.SpotterAsked} sent to the assistant" : "")}")
+            ? string.Create(CultureInfo.InvariantCulture, $"Speech recognition: {model.SpotterCpu:0}% of one core ({model.SpotterCpu / Environment.ProcessorCount:0.0}% of this PC){Pace()}{(model.SpotterAsked > 0 ? $" · {model.SpotterAsked} sent to the assistant" : "")}")
             : "";
-        cpu.Foreground = EditorKit.Res<Brush>(model.SpotterCpu > 60 ? "Warn" : "FaintText");
+        // Whisper uses several cores on purpose, so for it the warning is falling behind, not the share.
+        var strained = model.SpotterEngine == SpeechEngine.Whisper ? model.SpotterPace > 0.8 || model.SpotterDropped > 0 : model.SpotterCpu > 60;
+        cpu.Foreground = EditorKit.Res<Brush>(strained ? "Warn" : "FaintText");
 
         spots.Children.Clear();
         var list = model.Spots;

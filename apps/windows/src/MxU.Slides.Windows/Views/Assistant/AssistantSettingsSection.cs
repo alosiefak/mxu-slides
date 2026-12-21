@@ -28,11 +28,15 @@ public sealed class AssistantSettingsSection : UserControl
     private readonly StackPanel body = new();
     private MainViewModel? model;
 
+    /// <summary>Where Whisper's model file is (the self-test reads it).</summary>
+    public SpeechModelSettings Speech { get; } = new();
+
     public AssistantSettingsSection()
     {
         var panel = new StackPanel();
         panel.Children.Add(EditorKit.Section("ASSISTANT (AI)", 18));
         panel.Children.Add(body);
+        panel.Children.Add(Speech); // Phase 20: Whisper's model file (needs no key)
         Content = panel;
         Loaded += (_, _) =>
         {

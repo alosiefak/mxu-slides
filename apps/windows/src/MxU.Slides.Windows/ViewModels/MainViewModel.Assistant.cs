@@ -167,7 +167,14 @@ public sealed partial class MainViewModel
         // so turning the switch off mid-service stops the questions at once.
         spotter = new ScriptureSpotter(() => bible, (request, cancel) => Assistant.Ask(request, cancel));
         spotter.Spotted += spot => dispatcher.BeginInvoke(() => OnSpotted(spot));
-        var ears = new SpeechListener(Environment.ProcessPath!);
+        var ears = NewSpeechListener(out var note); // MainViewModel.Whisper.cs
+        SpotterNote = note;
+        ears.Noted += why => dispatcher.BeginInvoke(() =>
+        {
+            if (!ReferenceEquals(spotterEars, ears)) return;
+            SpotterNote = why;
+            SpotterChanged?.Invoke();
+        });
         var mine = spotter;
         var cancel = spotterCancel.Token;
         ears.Heard += heard =>
@@ -209,7 +216,7 @@ public sealed partial class MainViewModel
             SpotterCpu = ears.SampleCpu();
             SpotterChanged?.Invoke();
         }, dispatcher);
-        SpotterSays(status: "Starting Windows' speech recognizer…");
+        SpotterSays(status: Starting(ears));
     }
 
     // The chosen input (an input already set up for streaming is shared, not opened twice).
@@ -235,6 +242,7 @@ public sealed partial class MainViewModel
         spotterEars?.Dispose();
         spotterEars = null;
         SpotterCpu = 0;
+        SpotterNote = null;
         SpotterSays(status: why ?? "");
     }
 

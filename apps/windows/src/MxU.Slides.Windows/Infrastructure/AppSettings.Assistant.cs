@@ -22,6 +22,12 @@ public sealed partial class AppSettings
     /// </summary>
     public int? SpotterChannel { get; set; }
 
+    /// <summary>The recognizer the spotter and captions listen with: "windows" (null, the default) or "whisper" (Phase 20).</summary>
+    public string? SpeechEngine { get; set; }
+
+    /// <summary>Whisper's model file (a whisper.cpp .bin); null = Models\ggml-small.en.bin beside the app.</summary>
+    public string? WhisperModelPath { get; set; }
+
     /// <summary>Where live captions show: "stage" (the stage screens), "audience" or "both". Null = stage.</summary>
     public string? CaptionsTarget { get; set; }
 

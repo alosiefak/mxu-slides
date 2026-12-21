@@ -29,9 +29,36 @@ public sealed class SpeechListener : IDisposable
     private long cpuWhen;
     private double carry; // where the next 16 kHz sample falls between two input samples
     private volatile bool stopped;
+    private volatile bool ready;
+    private string? wav;
+    private readonly string? model;
 
     /// <param name="exe">The app's own .exe (<c>Environment.ProcessPath</c>): it runs itself with the worker's switch.</param>
-    public SpeechListener(string exe) => this.exe = exe;
+    /// <param name="engine">Which recognizer the worker runs (Phase 20).</param>
+    /// <param name="model">Whisper's model file, for <see cref="SpeechEngine.Whisper"/>.</param>
+    public SpeechListener(string exe, SpeechEngine engine = SpeechEngine.Windows, string? model = null)
+    {
+        this.exe = exe;
+        Engine = model is null ? SpeechEngine.Windows : engine;
+        this.model = model;
+    }
+
+    /// <summary>The recognizer running now: Whisper becomes Windows when it couldn't start.</summary>
+    public SpeechEngine Engine { get; private set; }
+
+    /// <summary>Something the operator should know that isn't a failure: "Whisper couldn't start, so Windows' recognizer is listening".</summary>
+    public event Action<string>? Noted;
+
+    /// <summary>Whisper finished a piece: seconds of speech, seconds of work, pieces dropped so far for falling behind.</summary>
+    public event Action<double, double, int>? Paced;
+
+    /// <summary>Whisper's seconds of work per second of speech so far (0 until it has heard something; Windows' recognizer doesn't say).</summary>
+    public double Pace => paceAudio > 0 ? paceWork / paceAudio : 0;
+
+    /// <summary>Pieces of sound Whisper dropped because it was behind.</summary>
+    public int Dropped { get; private set; }
+
+    private double paceAudio, paceWork;
 
     /// <summary>Something was heard (raised on a reader thread).</summary>
     public event Action<Utterance>? Heard;
@@ -54,6 +81,15 @@ public sealed class SpeechListener : IDisposable
     /// <param name="wav">A sound file (16 kHz, 16-bit, one channel) to transcribe instead; <see cref="Ended"/> is raised when it has been read through.</param>
     public void Start(string? wav = null)
     {
+        this.wav = wav;
+        Launch();
+        writer = new Thread(Write) { IsBackground = true, Name = "Speech sound out", Priority = ThreadPriority.BelowNormal };
+        writer.Start();
+    }
+
+    private void Launch()
+    {
+        ready = false;
         var start = new ProcessStartInfo(exe)
         {
             UseShellExecute = false, CreateNoWindow = true,
@@ -65,15 +101,20 @@ public sealed class SpeechListener : IDisposable
             start.ArgumentList.Add(SpeechWorker.WavSwitch);
             start.ArgumentList.Add(wav);
         }
+        if (Engine == SpeechEngine.Whisper && model is not null)
+        {
+            start.ArgumentList.Add(WhisperWorker.EngineSwitch);
+            start.ArgumentList.Add(SpeechEngines.Id(SpeechEngine.Whisper));
+            start.ArgumentList.Add(WhisperWorker.ModelSwitch);
+            start.ArgumentList.Add(model);
+        }
         process = Process.Start(start) ?? throw new InvalidOperationException("The speech recognizer didn't start.");
         // Below normal: when the PC is busy, the outputs' threads get the processor first.
         try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-        cpuWhen = Stopwatch.GetTimestamp();
-        var reader = new Thread(Read) { IsBackground = true, Name = "Speech heard" };
+        (cpuAt, cpuWhen) = (TimeSpan.Zero, Stopwatch.GetTimestamp());
+        var reader = new Thread(() => Read(process)) { IsBackground = true, Name = "Speech heard" };
         reader.Start();
-        writer = new Thread(Write) { IsBackground = true, Name = "Speech sound out", Priority = ThreadPriority.BelowNormal };
-        writer.Start();
     }
 
     /// <summary>
@@ -136,23 +177,28 @@ public sealed class SpeechListener : IDisposable
 
     private void Write()
     {
-        try
+        foreach (var block in sound.GetConsumingEnumerable())
         {
-            var pipe = process!.StandardInput.BaseStream;
-            foreach (var block in sound.GetConsumingEnumerable())
+            // The worker of the moment: after a fall-back to Windows' recognizer it is a new process.
+            try
             {
+                var pipe = process!.StandardInput.BaseStream;
                 pipe.Write(block);
                 pipe.Flush();
             }
+            catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
+            {
+                // That worker has gone. A block is lost while a new one starts; nothing else is.
+                if (stopped) return;
+            }
         }
-        catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
     }
 
-    private void Read()
+    private void Read(Process worker)
     {
         try
         {
-            while (process!.StandardOutput.ReadLine() is { } line)
+            while (worker.StandardOutput.ReadLine() is { } line)
             {
                 JsonElement message;
                 try { message = JsonDocument.Parse(line).RootElement; }
@@ -164,7 +210,18 @@ public sealed class SpeechListener : IDisposable
                             message.GetProperty("text").GetString() ?? "", TimeSpan.FromSeconds(message.GetProperty("at").GetDouble()),
                             message.GetProperty("conf").GetDouble(), message.GetProperty("src").GetString() == "refs"));
                         break;
+                    case "pace":
+                        var (audio, work) = (message.GetProperty("audio").GetDouble(), message.GetProperty("work").GetDouble());
+                        (paceAudio, paceWork, Dropped) = (paceAudio + audio, paceWork + work, message.GetProperty("dropped").GetInt32());
+                        Paced?.Invoke(audio, work, Dropped);
+                        break;
+                    case "note":
+                        // The worker couldn't load Whisper and is listening with Windows' recognizer.
+                        Engine = SpeechEngine.Windows;
+                        Noted?.Invoke(message.GetProperty("message").GetString() ?? "");
+                        break;
                     case "ready":
+                        ready = true;
                         Ready?.Invoke(message.GetProperty("recognizer").GetString() ?? "");
                         break;
                     case "error":
@@ -175,7 +232,22 @@ public sealed class SpeechListener : IDisposable
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
         SampleCpu();
-        if (!stopped) Ended?.Invoke();
+        if (stopped) return;
+        // Whisper's native code died before it was ready (a crash in loading, say): start a
+        // Windows worker in its place, so the operator still has a listener.
+        if (SpeechEngines.RetryWithWindows(Engine, ready))
+        {
+            Engine = SpeechEngine.Windows;
+            Noted?.Invoke("Whisper stopped before it was ready, so Windows' recognizer is listening.");
+            try
+            {
+                worker.Dispose();
+                Launch();
+                return;
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        }
+        Ended?.Invoke();
     }
 
     public void Dispose()

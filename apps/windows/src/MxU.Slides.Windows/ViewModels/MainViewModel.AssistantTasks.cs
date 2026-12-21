@@ -375,7 +375,8 @@ public sealed partial class MainViewModel
     {
         StopCaptions();
         var dispatcher = Application.Current.Dispatcher;
-        var ears = new SpeechListener(Environment.ProcessPath!);
+        var ears = NewSpeechListener(out var note); // MainViewModel.Whisper.cs
+        ears.Noted += why => note = why;
         captionCancel = new CancellationTokenSource();
         var cancel = captionCancel.Token;
         ears.Heard += heard =>
@@ -383,7 +384,7 @@ public sealed partial class MainViewModel
             // Free dictation only: the references-only listener hears the same words again.
             if (!heard.FromGrammar) dispatcher.BeginInvoke(() => OnCaptionHeard(ears, heard.Text, cancel));
         };
-        ears.Ready += language => dispatcher.BeginInvoke(() => CaptionsSay($"Captions on ({language}, heard on this PC only)"));
+        ears.Ready += language => dispatcher.BeginInvoke(() => CaptionsSay($"Captions on ({language}, heard on this PC only){(note is null ? "" : $". {note}")}"));
         ears.Failed += problem => dispatcher.BeginInvoke(() =>
         {
             if (ReferenceEquals(captionEars, ears)) StopCaptions(problem);
@@ -413,7 +414,7 @@ public sealed partial class MainViewModel
             return;
         }
         captionCost = 0;
-        CaptionsSay("Starting Windows' speech recognizer…");
+        CaptionsSay(Starting(ears));
     }
 
     public void StopCaptions(string? why = null)
