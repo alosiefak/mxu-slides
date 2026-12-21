@@ -52,7 +52,7 @@ public sealed class MotionTemplateStoreTests : ScratchFolderTest
         StarterMotionTemplates.Seed(store);
         StarterMotionTemplates.Seed(store);
         var starters = store.All();
-        Assert.Equal(["Name Strap", "Scripture Bar", "Title Card"], starters.Select(s => s.Name).Order());
+        Assert.Equal(["Announcement Card", "Name Strap", "Offering", "Scripture Bar", "Sermon Point", "Speaker Strap", "Title Card", "Welcome"], starters.Select(s => s.Name).Order());
         Assert.All(starters, s => Assert.True(s.Starter));
         Assert.Equal(MotionUse.Background, starters.Single(s => s.Name == "Title Card").SuggestedUse);
         // A user's own import sorts after them.

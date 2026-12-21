@@ -154,7 +154,8 @@ public sealed partial class OpenerRenderer : IDisposable
         }
 
         if (frame.Letterbox > 0) DrawLetterbox(canvas, frame.Letterbox);
-        if (style.Grain) DrawGrain(target, grain);
+        // The grain follows the frame's number round a loop too, so a loop's last frame leads into its first.
+        if (style.Grain) DrawGrain(target, ((grain % plan.FrameCount) + plan.FrameCount) % plan.FrameCount);
         if (frame.Black > 0)
         {
             using var black = new SKPaint { Color = SKColors.Black.WithAlpha(Alpha(frame.Black)) };
@@ -428,7 +429,9 @@ public sealed partial class OpenerRenderer : IDisposable
             canvas.DrawImage(sprite.Image, new SKRect(centre.X - scaledW / 2, centre.Y - scaledH / 2, centre.X + scaledW / 2, centre.Y + scaledH / 2), Smooth, paint);
             return;
         }
-        var place = new SKRect(x - sprite.Pad, y + blockHeight / 2 - sh / 2, x - sprite.Pad + sw, y + blockHeight / 2 + sh / 2);
+        // The sprite's picture is a whole number of pixels: placed at exactly its own size, its pieces fall where they were cut.
+        (sw, sh) = (sprite.Image.Width, sprite.Image.Height);
+        var place = new SKRect(x - sprite.Pad, y + blockHeight / 2 - (sprite.Height + 2 * sprite.Pad) / 2, x - sprite.Pad + sw, y + blockHeight / 2 - (sprite.Height + 2 * sprite.Pad) / 2 + sh);
         DrawPieces(canvas, sprite, motion, place);
         var restful = motion.Enter >= 1 && motion.Exit <= 0;
         if (IsTitle(line.Role) && sprite.Glow is not null && card.Glow > 0) DrawGlow(canvas, sprite, place, card.Glow * line.Opacity);

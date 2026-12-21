@@ -75,25 +75,26 @@ public static partial class StarterMotionTemplates
             .Font("DMSerifDisplay-Regular", "DM Serif Display", "Regular")
             .Marker("In", 0, 56).Marker("Hold", 56, o - 56).Marker("Out", o, frames - o);
 
-        b.Layer(b.TextLayer("Point", Transform(Animated(InOut(22, 50, o, o + 16, Ease.Out, Ease.In, [300, 872, 0], [340, 872, 0], [380, 872, 0])),
+        b.Layer(b.TextLayer("Point", Transform(Animated(InOut(22, 50, o, o + 16, Ease.Out, Ease.In, [300, 886, 0], [340, 886, 0], [380, 886, 0])),
                 opacity: Animated(InOut(22, 38, o, o + 14, Ease.Out, Ease.In, [0], [100], [0]))),
-            "Grace meets us before we ever reach for it", "DMSerifDisplay-Regular", 50, "#FFFFFF", 1340, 120, lineHeight: 58));
-        b.Layer(b.TextLayer("Label", Transform(Animated(InOut(18, 42, o, o + 12, Ease.Out, Ease.In, [312, 824, 0], [342, 824, 0], [372, 824, 0])),
+            "Grace meets us before we ever reach for it", "DMSerifDisplay-Regular", 50, "#FFFFFF", 1340, 112, lineHeight: 56));
+        b.Layer(b.TextLayer("Label", Transform(Animated(InOut(18, 42, o, o + 12, Ease.Out, Ease.In, [312, 848, 0], [342, 848, 0], [372, 848, 0])),
                 opacity: Animated(InOut(18, 32, o, o + 10, Ease.Out, Ease.In, [0], [100], [0]))),
             "POINT ONE", "Montserrat-SemiBold", 24, Sun, 800, 34, tracking: 220));
         // The number turns in on its disc (both are pinned to the disc's middle).
-        b.Layer(b.TextLayer("Number", Transform(Static(170, 852, 0),
+        // (Lottie sets a text box's first line from its top, so the box sits lower than the disc's middle to centre the figure in it.)
+        b.Layer(b.TextLayer("Number", Transform(Static(170, 944, 0),
                 scale: Animated(InOut(8, 32, o + 14, o + 30, Ease.Back, Ease.BackIn, [0, 0, 100], [100, 100, 100], [0, 0, 100])),
                 anchor: Static(80, 70, 0)),
-            "1", "BebasNeue-Regular", 120, Ink, 160, 130, justify: 2));
+            "1", "BebasNeue-Regular", 130, Ink, 160, 130, justify: 2));
         b.Layer(b.ShapeLayer("Disc", Transform(Static(170, 920, 0),
                 scale: Animated(InOut(4, 28, o + 16, o + 34, Ease.Back, Ease.BackIn, [0, 0, 100], [100, 100, 100], [0, 0, 100])),
                 rotation: Animated(InOut(4, 28, o + 16, o + 34, Ease.Out, Ease.In, [-120], [0], [120]))),
-            Group("Disc", Ellipse(0, 0, 150, 150), Fill(Sun)), Group("Notch", Rect(0, -70, 10, 18, 3), Fill(Ink, 60))));
+            Group("Disc", Ellipse(0, 0, 196, 196), Fill(Sun)), Group("Notch", Rect(0, -88, 10, 14, 3), Fill(Ink, 60))));
         // The bar runs out to the right from behind the disc, and back into it.
         b.Layer(b.ShapeLayer("Bar", Transform(Static(170, 920, 0),
                 scale: Animated(InOut(14, 40, o + 6, o + 28, Ease.Out, Ease.In, [0, 100, 100], [100, 100, 100], [0, 100, 100]))),
-            Group("Bar", Rect(760, 0, 1520, 178, 89), Fill(Ink, 88))));
+            Group("Bar", Rect(760, 0, 1520, 180, 90), Fill(Ink, 88))));
         return b.Document();
     }
 
@@ -142,7 +143,7 @@ public static partial class StarterMotionTemplates
 
         b.Layer(b.TextLayer("Giving", Transform(Animated(InOut(26, 52, o, o + 16, Ease.Out, Ease.In, [260, 958, 0], [260, 944, 0], [260, 932, 0])),
                 opacity: Animated(InOut(26, 42, o, o + 14, Ease.Out, Ease.In, [0], [100], [0]))),
-            "Give at the welcome desk, or by card at the back of the hall", "Montserrat-SemiBold", 30, "#E2E8F0", 1400, 44));
+            "Give at the welcome desk, or by card at the back of the hall", "Montserrat-SemiBold", 34, "#E2E8F0", 1400, 44));
         b.Layer(b.TextLayer("Title", Transform(Animated(InOut(18, 46, o, o + 16, Ease.Out, Ease.In, [260, 892, 0], [260, 872, 0], [260, 862, 0])),
                 opacity: Animated(InOut(18, 34, o, o + 14, Ease.Out, Ease.In, [0], [100], [0]))),
             "Tithes & Offering", "DMSerifDisplay-Regular", 60, "#FFFFFF", 1400, 74));

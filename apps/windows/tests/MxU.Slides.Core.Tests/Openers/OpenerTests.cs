@@ -265,6 +265,8 @@ public sealed class OpenerTests : IDisposable
     [InlineData("serif")]
     [InlineData("broadcast")]
     [InlineData("minimal")]
+    [InlineData("cinematic")]
+    [InlineData("vibrant")]
     public void AnAnnouncementLoopHasNoSeam(string look)
     {
         var recipe = OpenerRecipe.For(OpenerKind.Announcements) with
@@ -370,8 +372,8 @@ public sealed class OpenerTests : IDisposable
         Assert.Equal("A New Beginning · Bumper", OpenerRecipe.For(OpenerKind.Bumper).SuggestedName());
         Assert.Equal("Countdown 5:00", OpenerRecipe.For(OpenerKind.Countdown).SuggestedName());
         Assert.Equal("Announcements (2)", OpenerRecipe.For(OpenerKind.Announcements).SuggestedName());
-        // Five looks, each with a background and palette that exist.
-        Assert.Equal(5, OpenerLooks.All.Count);
+        // Seven looks (Phase 19 added Cinematic and Vibrant), each with a background and palette that exist.
+        Assert.Equal(7, OpenerLooks.All.Count);
         Assert.All(OpenerLooks.All, l => Assert.Equal((l.Background, l.Palette), new OpenerRecipe { Look = l.Id }.ResolvedBackground()));
         Assert.All(OpenerLooks.All, l => Assert.Equal((l.Background, l.Palette), (OpenerPlan.For(new OpenerRecipe { Look = l.Id }).Background.Style, OpenerPlan.For(new OpenerRecipe { Look = l.Id }).Background.Palette)));
     }
