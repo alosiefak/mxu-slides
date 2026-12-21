@@ -563,18 +563,21 @@ public sealed class BibleWindow : Window
     // for most of a second each time (the strip shows four or five). Off screen it's a blank box.
     private ListBoxItem PageView(PageTile page)
     {
+        // The picture goes in and out of a holder that always stays: swapping a panel's child in
+        // the middle of WPF's Loaded broadcast throws ("Specified index is already in use").
+        var holder = new Border { Width = 128, Height = 72 };
         var stack = new StackPanel();
-        stack.Children.Add(new Border { Width = 128, Height = 72 });
+        stack.Children.Add(holder);
         stack.Children.Add(new TextBlock { Text = page.Reference, FontSize = 9, Foreground = EditorKit.Res<Brush>("FaintText"), TextTrimming = TextTrimming.CharacterEllipsis, Width = 128, Margin = new Thickness(0, 2, 0, 0) });
         var frame = new Border { Child = stack, Tag = page, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(4), Padding = new Thickness(1) };
         var item = new ListBoxItem { Content = frame, Padding = new Thickness(2), Margin = new Thickness(0, 0, 4, 0), ToolTip = page.Reference };
         item.Loaded += (_, _) =>
         {
-            if (stack.Children[0] is SceneView) return;
-            stack.Children[0] = new SceneView { StaticScene = page.Scene, PlaysVideo = false, Width = 128, Height = 72, Media = main.Media };
+            if (holder.Child is SceneView) return;
+            holder.Child = new SceneView { StaticScene = page.Scene, PlaysVideo = false, Width = 128, Height = 72, Media = main.Media };
         };
         // Scrolled out of the strip or replaced: the picture goes (a view taken off screen lets its drawing go anyway).
-        item.Unloaded += (_, _) => stack.Children[0] = new Border { Width = 128, Height = 72 };
+        item.Unloaded += (_, _) => holder.Child = null;
         return item;
     }
 
