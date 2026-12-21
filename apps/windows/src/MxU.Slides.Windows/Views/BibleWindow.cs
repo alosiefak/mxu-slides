@@ -74,6 +74,7 @@ public sealed class BibleWindow : Window
 
         goLive = EditorKit.Button("Show  ⏎", () => GoLive(null), "Put the slide on screen now (Enter)", accent: true);
         goLive.MinWidth = 96;
+        goLive.Name = "BibleShow"; // how tests (and the Follow strip's own "Show it") tell it apart
         ShowButtons.AnswerOnPress(goLive);
         addButton = EditorKit.Button("Add to Service", () => Keep(toService: true), "Save the passage as a presentation and add it to the service");
         saveButton = EditorKit.Button("Save", () => Keep(toService: false), "Save the passage as a presentation in the library");

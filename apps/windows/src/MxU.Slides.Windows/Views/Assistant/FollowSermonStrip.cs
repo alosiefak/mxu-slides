@@ -71,6 +71,7 @@ public sealed class FollowSermonStrip : UserControl
 
         showNow = EditorKit.Button("Show it", () => model.TakeCue(), "Shows what waits in Next up, as Enter does in the main window.", accent: true);
         showNow.Margin = new Thickness(10, 0, 0, 0);
+        ShowButtons.AnswerOnPress(showNow); // a show button: acts on the press, like the Bible window's Show
         var flashRow = new DockPanel();
         DockPanel.SetDock(showNow, Dock.Right);
         flashRow.Children.Add(showNow);
