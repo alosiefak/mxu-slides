@@ -97,8 +97,8 @@ public sealed partial class SelfTest
         Check("it opens the motion templates window", editor is not null);
         if (editor is null) return null;
 
-        var starters = await Until(() => model.MotionStore.All().Count(t => t.Starter), n => n >= 3, 10000);
-        Check("the three starter templates are in the library", starters == 3);
+        var starters = await Until(() => model.MotionStore.All().Count(t => t.Starter), n => n >= StarterMotionTemplates.All.Count, 10000);
+        Check($"the {StarterMotionTemplates.All.Count} starter templates are in the library", starters == StarterMotionTemplates.All.Count);
 
         var sample = WriteSampleLottie(temp);
         var imported = await editor.ImportAsync([sample]);

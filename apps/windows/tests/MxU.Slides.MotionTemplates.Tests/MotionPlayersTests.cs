@@ -208,4 +208,25 @@ public sealed class MotionPlayersTests
         players.Request(0.3);
         Assert.True(SpinWait.SpinUntil(() => motion.ShownFrame == 18.0, TimeSpan.FromSeconds(10)), $"shown {motion.ShownFrame}");
     }
+
+    [Fact]
+    public void ReplacingATemplateWhileItsBeingDrawnIsSafe()
+    {
+        // Phase 19's self-test found it: picking templates one after another in the preview replaced the
+        // one playing while the drawing thread was drawing it, and freed its pictures under it (a crash).
+        var now = 0.0;
+        using var players = new MotionPlayers(LottieRendererTests.ShippedFonts, clock: () => Volatile.Read(ref now));
+        string[] ids = ["starter.welcome", "starter.sermon-point", "starter.speaker-strap", "starter.announcement-card"];
+        LiveMotion? last = null;
+        for (var i = 0; i < 60; i++)
+        {
+            var document = StarterMotionTemplates.All.Single(s => s.Id == ids[i % ids.Length]).Make();
+            last = players.Start("motion::preview", document, MotionTimeline.For(document, MotionPlayback.Loop), 960, 540, upAt: 0);
+            Volatile.Write(ref now, i * 0.05);
+            players.Request(i * 0.05);
+            Thread.Sleep(i % 3);
+        }
+        Assert.True(SpinWait.SpinUntil(() => last!.Version > 0, TimeSpan.FromSeconds(10)), "the last one is drawn");
+        Assert.Null(last!.Failure);
+    }
 }
