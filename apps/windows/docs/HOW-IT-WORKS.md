@@ -1510,6 +1510,35 @@ disagree:
 The walkthroughs are [phase19/service-builder.md](phase19/service-builder.md) and
 [phase19/advanced-motion.md](phase19/advanced-motion.md).
 
+## 78. Whisper: better ears for the scripture listener (21 December 2026)
+
+**Why.** Windows' own recognizer struggles with real preaching: accents, pace, a congregation in the
+background, and numbers ("John 316"). **Whisper** is a speech model that is far better at all of these,
+and it runs entirely on this laptop. No sound ever leaves the PC, which is the church's rule for
+sermon audio.
+
+**How to switch it on.** Next to **Listen** in the Bible window, pick **Whisper (more accurate)**
+instead of **Windows (built in)**. It needs the model file `ggml-small.en.bin` (about 465 MB,
+downloaded once). The app looks for it in a `Models` folder beside `MxUSlides.exe`, or wherever
+**Settings › Assistant › Speech** points. Without the file, Whisper is greyed out and says why.
+
+**How it works.**
+- It runs inside the same separate listening process as before (`--speech-worker`), so a crash or
+  freeze never touches the show. If Whisper can't start, Windows' recognizer takes over and the strip
+  says why in amber.
+- `Spotting/WhisperChunks.cs` cuts the sound into pieces of 2–8 seconds at natural pauses, skips
+  silence, and joins the words back up. It holds back the last few words at a cut, so "John 3…" isn't
+  offered before "…16" has been heard.
+- Whisper is given a list of Bible book names to help it spell "Habakkuk" and "Philippians".
+- It costs about a third of a second of work per second of speech on this laptop's processor (no
+  graphics card needed).
+
+**Limits.** The small.en model understands English only, so a passage read out in Yoruba won't be
+spotted. It has only been tried with Windows' synthetic voice: try it with a real preacher, a real
+microphone and the hall's echo before relying on it. Windows stays the default until then.
+
+The walkthrough is [phase20/whisper.md](phase20/whisper.md).
+
 ## Things to try, to learn by doing
 
 1. **Add a section name.** Make "Spontaneous" a recognised label. In `Lyrics/Reflow.cs`, add it to the list of names just above `LabelPattern`, then add a test in `ReflowTests.cs` and run `dotnet test`.
