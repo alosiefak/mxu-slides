@@ -43,7 +43,12 @@ public static class CueSheet
             .checklist h2 { border-bottom:4px solid var(--gold); padding-bottom:6px; }
             .checklist li { margin:7px 0; list-style:none; }
             .checklist li::before { content:"☐  "; font-size:15px; }
-            @media print { body { margin:12mm; } .noprint { display:none; } tr { page-break-inside:avoid; } }
+            @page { size:A4; margin:12mm; }
+            @media print {
+              body { margin:0; } .noprint { display:none; } tr { page-break-inside:avoid; }
+              tr.section td { background:none; color:#000; border-top:2px solid #000; border-bottom:1px solid #000; }
+              tr.section { page-break-after:avoid; }
+            }
             </style></head><body>
             """);
         html.Append(CultureInfo.InvariantCulture, $"<header><h1>{E(design.Name)}</h1><div class=\"meta\">{E(design.Date.ToString("dddd d MMMM yyyy", CultureInfo.InvariantCulture))} · starts {design.Start.ToString("H:mm", CultureInfo.InvariantCulture)} · {design.Rows.Count} moments · made by the Service builder</div></header>");
@@ -54,10 +59,12 @@ public static class CueSheet
         foreach (var note in design.Notes) html.Append(CultureInfo.InvariantCulture, $"<div class=\"meta\">{E(note)}</div>");
 
         html.Append("<table><thead><tr><th>When</th><th>What the room sees</th><th>You do</th><th>Filler</th><th>Notes</th></tr></thead><tbody>");
+        string? last = null;
         foreach (var row in design.Rows)
         {
-            if (row.Section is { } section) html.Append(CultureInfo.InvariantCulture, $"<tr class=\"section\"><td colspan=\"5\">{E(section)}</td></tr>");
-            var notes = NotesOf(row).Select(E).ToList();
+            if (row.Section is { } section && section != last) html.Append(CultureInfo.InvariantCulture, $"<tr class=\"section\"><td colspan=\"5\">{E(section)}</td></tr>");
+            last = row.Section ?? last;
+            var notes = NotesOf(row, withStage: false).Select(E).ToList();
             var stage = row.StageMessage is { } message ? $"<div class=\"stage\">Stage: {E(message)}</div>" : "";
             var sees = row.NeedsLyrics ? $"<span class=\"missing\">Needs lyrics</span> · {E(row.RoomSees)}" : E(row.RoomSees);
             html.Append(CultureInfo.InvariantCulture,
@@ -71,11 +78,15 @@ public static class CueSheet
         return html.ToString();
     }
 
-    /// <summary>The checklist's lines: what to try once before the service.</summary>
-    /// <summary>The Notes column for a row: name strap, transition, background, light overlay, the programme's own words.</summary>
-    public static IReadOnlyList<string> NotesOf(DesignRow row)
+    /// <summary>
+    /// The Notes column for a row: the cue note typed in the review table (or the assistant's),
+    /// name strap, stage message, transition, background, light overlay, the programme's own words.
+    /// </summary>
+    public static IReadOnlyList<string> NotesOf(DesignRow row, bool withStage = true)
     {
         var notes = new List<string>();
+        if (row.CueEdited && row.Cue.Trim().Length > 0) notes.Add($"Note: {row.Cue.Trim()}");
+        if (withStage && row.StageMessage is { } stage) notes.Add($"Stage: {stage}");
         if (row.Strap is { } strap) notes.Add($"Name strap: {strap.Name} · {strap.Role}");
         notes.Add($"Transition: {row.Transition}");
         if (row.Background.Key is not ("keep" or "none")) notes.Add($"Background: {row.Background.Label}");
@@ -84,13 +95,13 @@ public static class CueSheet
         return notes;
     }
 
+    /// <summary>The checklist's lines: what to try once before the service.</summary>
     public static IReadOnlyList<string> Checklist(ServiceDesign design, IReadOnlyList<string> making)
     {
         var first = design.Rows.FirstOrDefault();
         var list = new List<string>
         {
             $"Laptop on, TV and ATEM connected; the slides reach the TV. Doors open at {first?.Clock ?? design.Start.ToString("H:mm", CultureInfo.InvariantCulture)}: the walk-in loop is up.",
-            "Preview first is on if a volunteer is running slides: click, check it in NEXT UP, then Take.",
             "Play the countdown and the opener for a few seconds with the sound desk: the level is right.",
         };
         foreach (var row in design.Missing) list.Add($"Lyrics for “{row.Title}” added and checked.");
@@ -102,7 +113,7 @@ public static class CueSheet
         foreach (var video in making) list.Add($"“{video}” has finished being made (the Media bin shows it).");
         var stage = design.Rows.Where(r => r.StageMessage is not null).Select(r => r.StageMessage!).Distinct().ToList();
         if (stage.Count > 0) list.Add($"Stage messages ready in the Alerts bin: {string.Join("; ", stage)}.");
-        list.Add("Run the service once from the top in Preview first, pressing exactly what the You do column says.");
+        list.Add("Run the service once from the top, pressing exactly what the You do column says (a double-click on a service row goes straight to the screens).");
         return list;
     }
 

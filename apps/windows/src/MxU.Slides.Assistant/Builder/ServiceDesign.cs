@@ -88,6 +88,9 @@ public sealed record DesignRow
     /// <summary>The cue note: a sentence for the operator, kept with the service row.</summary>
     public string Cue { get; init; } = "";
 
+    /// <summary>True when a person (or the assistant) wrote the cue note: the builder then never writes over it.</summary>
+    public bool CueEdited { get; init; }
+
     /// <summary>A message ready for the stage screen ("Band: soft pad"), or null.</summary>
     public string? StageMessage { get; init; }
 

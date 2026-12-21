@@ -33,7 +33,11 @@ public sealed class ServiceBuilderSettingsSection : UserControl
             model = found;
             Draw();
         };
+        // Settings closed mid-read: the folder read stops too.
+        Unloaded += (_, _) => reading?.Cancel();
     }
+
+    private CancellationTokenSource? reading;
 
     private void Draw()
     {
@@ -103,8 +107,17 @@ public sealed class ServiceBuilderSettingsSection : UserControl
             count.Text = "";
             return;
         }
+        if (model.MotionLibraryMissing)
+        {
+            count.Text = "That folder can't be found right now (is Google Drive running and signed in?). The builder makes its own openers and backgrounds until it's back.";
+            return;
+        }
         count.Text = "Reading the folder…";
-        var index = await model.MotionLibraryAsync(rescan);
+        reading?.Cancel();
+        reading = new CancellationTokenSource();
+        MotionIndex index;
+        try { index = await model.MotionLibraryAsync(rescan, reading.Token); }
+        catch (OperationCanceledException) { return; }
         string Of(string name, params MotionKind[] kinds)
         {
             var n = kinds.Sum(k => index.OfKind(k).Count());

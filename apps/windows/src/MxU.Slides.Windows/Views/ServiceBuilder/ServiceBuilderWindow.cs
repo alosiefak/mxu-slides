@@ -59,6 +59,13 @@ public sealed class ServiceBuilderWindow : Window
     private ServiceDesign? design;
     private ServiceBuildJob? built;
     private CancellationTokenSource? aiJob;
+    private readonly CancellationTokenSource closing = new();
+    private readonly Button stopButton;
+    private readonly Button cancelAiButton;
+    private readonly Button useDateButton;
+    private readonly TextBlock cuePath = EditorKit.Muted("", 11, 4);
+    private readonly TextBlock notesLine = Line(4), lyricsLine = Line(4), announcementsLine = Line(4);
+    private DateOnly? programmeDate;
 
     private ServiceBuilderWindow(Window owner, MainViewModel model)
     {
@@ -67,6 +74,12 @@ public sealed class ServiceBuilderWindow : Window
         EditorKit.Dress(this, owner, "Service builder", 1180, 760);
         aiButton = EditorKit.Button("Design with AI", async () => await DesignWithAiNow(), "The assistant refines the choices below (it can only pick from them)");
         buildButton = EditorKit.Button("Build service", async () => await BuildNow(), "Makes everything in the table and saves the service, in one step Ctrl+Z takes back", accent: true);
+        stopButton = EditorKit.Button("Stop making videos", () => model.StopServiceBuildVideos(), "Stops the video being made and the rest of the queue; their rows say they weren't made");
+        cancelAiButton = EditorKit.Button("Cancel", () => aiJob?.Cancel(), "Stops waiting for the assistant; the table stays as it is");
+        useDateButton = EditorKit.Button("Use the programme's date", UseProgrammeDate, "Sets the date to the one written in the programme and designs again");
+        stopButton.Visibility = Visibility.Collapsed;
+        cancelAiButton.Visibility = Visibility.Collapsed;
+        useDateButton.Visibility = Visibility.Collapsed;
         programmeTab.Content = Scroll(ProgrammePage());
         reviewTab.Content = ReviewPage();
         cueTab.Content = Scroll(CuePage());
@@ -82,9 +95,38 @@ public sealed class ServiceBuilderWindow : Window
         {
             model.AssistantChanged -= DrawAi;
             aiJob?.Cancel();
+            closing.Cancel();
+            if (built is not null) built.Changed -= JobChanged;
             if (ReferenceEquals(open, this)) open = null;
         };
+        // Reopened while a build's videos are still being made: show that job, its progress and its cue sheet.
+        if (model.ServiceBuildJob is { } running) Attach(running);
+        else if (model.MarkUnfinishedBuilds() is > 0 and var stuck)
+            Say(programmeLine, $"{stuck} row{(stuck == 1 ? "" : "s")} of an earlier build never got {(stuck == 1 ? "its video" : "their videos")} (the app was closed while they were being made). They now say “not made”; build that service again with Replace to make them.", "Warn");
         DrawAi();
+    }
+
+    private void Attach(ServiceBuildJob job)
+    {
+        if (built is not null) built.Changed -= JobChanged;
+        built = job;
+        job.Changed += JobChanged;
+        design ??= job.Design;
+        reviewTab.IsEnabled = true;
+        cueTab.IsEnabled = true;
+        DrawReview();
+        DrawJob();
+        DrawCueSheet();
+    }
+
+    private void JobChanged() => Dispatcher.BeginInvoke(new Action(DrawJob));
+
+    /// <summary>Opens a built service's saved cue sheet in the browser (the SERVICE panel's ⋯ menu).</summary>
+    public static void OpenCueSheetOf(Core.Model.Service? service)
+    {
+        if (service is null || MainViewModel.CueSheetFor(service) is not { } path) return;
+        try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
+        catch (System.ComponentModel.Win32Exception e) { MessageBox.Show($"The cue sheet couldn't be opened: {e.Message}\n\nIt's at {path}.", "Service builder"); }
     }
 
     /// <summary>Opens the window (one at a time).</summary>
@@ -186,14 +228,18 @@ public sealed class ServiceBuilderWindow : Window
         page.Children.Add(EditorKit.Section("Preacher's notes"));
         page.Children.Add(EditorKit.Muted("Paste the notes (or open the file): they become the sermon's slides, Pick for me choosing the lines, with a title card in front.", 11, 4));
         page.Children.Add(notesBox);
-        page.Children.Add(Buttons(EditorKit.Button("Open notes…", async () => await OpenInto(notesBox), "A .docx, .pdf, .rtf, .odt or text file")));
+        page.Children.Add(Buttons(EditorKit.Button("Open notes…", async () => await OpenInto(notesBox, notesLine), "A .docx, .pdf, .rtf, .odt or text file")));
+        page.Children.Add(notesLine);
         page.Children.Add(EditorKit.Section("Announcements"));
         page.Children.Add(EditorKit.Muted("One a paragraph: the first line is the title, the rest the details. They become the announcement loop for the walk-in and after the benediction.", 11, 4));
         page.Children.Add(announcementsBox);
+        page.Children.Add(Buttons(EditorKit.Button("Open announcements…", async () => await OpenInto(announcementsBox, announcementsLine), "A .docx, .pdf, .rtf, .odt or text file")));
+        page.Children.Add(announcementsLine);
         page.Children.Add(EditorKit.Section("Lyrics for songs you don't have yet"));
         page.Children.Add(EditorKit.Muted("Paste the words (or open the Word file). Each song starts with its title on a line of its own; the builder matches the titles to the programme.", 11, 4));
         page.Children.Add(lyricsBox);
-        page.Children.Add(Buttons(EditorKit.Button("Open lyrics…", async () => await OpenInto(lyricsBox), "A .docx, .pdf, .rtf, .odt or text file")));
+        page.Children.Add(Buttons(EditorKit.Button("Open lyrics…", async () => await OpenInto(lyricsBox, lyricsLine), "A .docx, .pdf, .rtf, .odt or text file")));
+        page.Children.Add(lyricsLine);
         return page;
 
         string motionNote() => string.IsNullOrWhiteSpace(model.Settings.MotionLibraryFolder)
@@ -201,22 +247,41 @@ public sealed class ServiceBuilderWindow : Window
             : $"Motion library: {model.Settings.MotionLibraryFolder}";
     }
 
-    private async Task OpenProgramme() => await OpenInto(programmeBox);
+    private async Task OpenProgramme() => await OpenInto(programmeBox, programmeLine);
 
-    private async Task OpenInto(TextBox box)
+    // The file's words into the box; a file that can't be read is said beside its own button.
+    private async Task OpenInto(TextBox box, TextBlock line)
     {
         var dialog = new OpenFileDialog { Filter = "Documents|*.docx;*.pdf;*.rtf;*.odt;*.txt;*.md|All files|*.*" };
         if (dialog.ShowDialog(this) != true) return;
-        if (await MainViewModel.ReadPlanFileAsync(dialog.FileName) is { Length: > 0 } text) box.Text = text;
-        else Say(programmeLine, "That file couldn't be read as text.", "Warn");
+        if (await MainViewModel.ReadPlanFileAsync(dialog.FileName) is { Length: > 0 } text)
+        {
+            box.Text = text;
+            Say(line, "");
+        }
+        else Say(line, "That file couldn't be read as text.", "Warn");
     }
 
-    // The choices as typed, read fresh each time.
-    private BuilderChoices ReadChoices()
+    /// <summary>"10:30", "10.30", "10.30am", "7:00 pm", "1030": the start time typed; null when it can't be read.</summary>
+    public static TimeOnly? StartTimeOf(string text)
     {
-        var date = datePicker.SelectedDate is { } picked ? DateOnly.FromDateTime(picked) : choices.Date;
-        var start = TimeOnly.TryParse(startBox.Text, CultureInfo.InvariantCulture, out var time) ? time : choices.Start;
-        var doors = int.TryParse(doorsBox.Text, out var minutes) ? Math.Clamp(minutes, 0, 120) : choices.DoorsOpenMinutes;
+        var match = System.Text.RegularExpressions.Regex.Match(text.Trim(), @"^(\d{1,2})(?:[:.]?(\d{2}))?\s*([ap])?\.?m?\.?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (!match.Success) return null;
+        var hour = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+        var minute = match.Groups[2].Success ? int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture) : 0;
+        if (match.Groups[3].Success) hour = hour % 12 + (char.ToLowerInvariant(match.Groups[3].Value[0]) == 'p' ? 12 : 0);
+        return hour is >= 0 and < 24 && minute < 60 ? new TimeOnly(hour, minute) : null;
+    }
+
+    // The choices as typed, read fresh each time; null (with the reason said beside the page's button) when one can't be read.
+    private BuilderChoices? ReadChoices()
+    {
+        if (datePicker.SelectedDate is null) { Say(programmeLine, "Choose the service's date.", "Warn"); return null; }
+        if (StartTimeOf(startBox.Text) is not { } start) { Say(programmeLine, "Type the start time like 10:30 (or 10.30am).", "Warn"); return null; }
+        var doorsText = System.Text.RegularExpressions.Regex.Match(doorsBox.Text, @"\d+").Value;
+        if (!int.TryParse(doorsText, out var minutes)) { Say(programmeLine, "Type how many minutes before the start the doors open, like 30.", "Warn"); return null; }
+        var date = DateOnly.FromDateTime(datePicker.SelectedDate.Value);
+        var doors = Math.Clamp(minutes, 0, 120);
         var style = styleBox.SelectedItem is ServiceStyle s ? s : ServiceStyle.Sunday;
         var announcements = Paragraphs(announcementsBox.Text).Select(p =>
         {
@@ -235,7 +300,10 @@ public sealed class ServiceBuilderWindow : Window
     private static IEnumerable<string> Paragraphs(string text) =>
         text.Replace("\r", "", StringComparison.Ordinal).Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-    /// <summary>Reads the programme and designs the service with the rules; shows the Review step.</summary>
+    /// <summary>
+    /// Reads the programme and designs the service with the rules; shows the Review step. Choices
+    /// already made in the table (and lyrics added there) are kept for the rows that are still there.
+    /// </summary>
     public async Task DesignNow()
     {
         if (programmeBox.Text.Trim().Length == 0)
@@ -243,15 +311,41 @@ public sealed class ServiceBuilderWindow : Window
             Say(programmeLine, "Paste the order of programme first.", "Warn");
             return;
         }
+        if (ReadChoices() is not { } read) return;
         Say(programmeLine, "Reading the motion library…", "MutedText");
-        motion = await model.MotionLibraryAsync();
-        choices = ReadChoices();
-        var titles = ProgrammeReader.Read(programmeBox.Text, []).Lines.Select(l => l.SongTitle).OfType<string>().ToList();
-        if (lyricsBox.Text.Trim().Length > 0) choices = choices with { NewSongs = LyricsSplitter.Split(lyricsBox.Text, titles) };
-        Redesign();
+        try { motion = await model.MotionLibraryAsync(cancel: closing.Token); }
+        catch (OperationCanceledException) { return; }
+        choices = read with { NoMotionFolder = motion.Files.Count == 0 };
+        var programme = ProgrammeReader.Read(programmeBox.Text, []);
+        if (lyricsBox.Text.Trim().Length > 0)
+        {
+            var titles = programme.Lines.Select(l => l.SongTitle).OfType<string>().ToList();
+            var fromBox = LyricsSplitter.Split(lyricsBox.Text, titles);
+            // Songs added with Add lyrics… stay; the box's songs come first.
+            var added = choices.NewSongs.Where(a => !fromBox.Any(b => LyricsSplitter.Same(a.Title, b.Title) || a.Body == b.Body));
+            choices = choices with { NewSongs = [.. fromBox, .. added] };
+        }
+        var kept = design;
+        Redesign(kept);
+        programmeDate = programme.Date is { } iso && DateOnly.TryParse(iso, CultureInfo.InvariantCulture, out var written) ? written : null;
+        var note = model.MotionLibraryMissing ? "The motion library folder can't be found right now (is Google Drive running?): openers and backgrounds are made here instead. " : "";
+        if (programmeDate is { } d && d != choices.Date)
+        {
+            note += $"The programme is dated {d:ddd d MMM yyyy}; the service date is {choices.Date:ddd d MMM yyyy}.";
+            useDateButton.Visibility = Visibility.Visible;
+        }
+        else useDateButton.Visibility = Visibility.Collapsed;
         Say(programmeLine, "");
+        Say(reviewLine, note, "Warn");
         reviewTab.IsEnabled = true;
         tabs.SelectedItem = reviewTab;
+    }
+
+    private void UseProgrammeDate()
+    {
+        if (programmeDate is not { } d) return;
+        datePicker.SelectedDate = d.ToDateTime(TimeOnly.MinValue);
+        _ = DesignNow();
     }
 
     // Designs again from the programme, keeping each row's choices the person already made where they still exist.
@@ -267,6 +361,7 @@ public sealed class ServiceBuilderWindow : Window
                     Background = Kept(old.Background, row.Background, row.BackgroundChoices),
                     Motion = Kept(old.Motion, row.Motion, row.MotionChoices),
                     Cue = old.Cue,
+                    CueEdited = old.CueEdited,
                 })
                 : row).ToList();
             fresh = FourRules.Checked(fresh with { Rows = rows });
@@ -285,7 +380,7 @@ public sealed class ServiceBuilderWindow : Window
         var page = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
         var top = new StackPanel();
         top.Children.Add(reviewHead);
-        top.Children.Add(Buttons(aiButton, buildButton, EditorKit.Button("Back to the programme", () => tabs.SelectedItem = programmeTab)));
+        top.Children.Add(Buttons(aiButton, cancelAiButton, buildButton, stopButton, useDateButton, EditorKit.Button("Back to the programme", () => tabs.SelectedItem = programmeTab)));
         top.Children.Add(cost);
         top.Children.Add(reviewLine);
         DockPanel.SetDock(top, Dock.Top);
@@ -363,8 +458,10 @@ public sealed class ServiceBuilderWindow : Window
             var fix = new StackPanel();
             fix.Children.Add(Cell("Needs lyrics", strong: true, brush: "Warn"));
             fix.Children.Add(Buttons(
-                EditorKit.Button("Add lyrics…", () => AddLyrics(row), "Paste the words for this song"),
+                EditorKit.Button("Add lyrics…", () => AddLyrics(row), "Paste the words for this song, or open the file"),
                 EditorKit.Button("Leave as a plain row", () => Change(row, row with { Content = Pick.Plain }), "A row that reminds you to link the song later")));
+            // A near match in the library (or a plain row) is one pick away, as on every other row.
+            fix.Children.Add(Choice(row.ContentChoices, row.Content, pick => Change(row, row with { Content = pick })));
             Put(grid, 2, fix);
         }
         else Put(grid, 2, Choice(row.ContentChoices, row.Content, pick => Change(row, row with { Content = pick })));
@@ -380,7 +477,7 @@ public sealed class ServiceBuilderWindow : Window
         var cue = new TextBox { Text = row.Cue, TextWrapping = TextWrapping.Wrap, FontSize = 12, AcceptsReturn = false, ToolTip = $"You do: {row.YouDo}\nFiller: {row.Filler}" };
         cue.LostFocus += (_, _) =>
         {
-            if (cue.Text != row.Cue && design is not null) Replace(row, row with { Cue = cue.Text.Trim() }, redescribe: false);
+            if (cue.Text != row.Cue && design is not null) Replace(row, row with { Cue = cue.Text.Trim(), CueEdited = true }, redescribe: false);
         };
         Put(grid, 6, cue);
 
@@ -408,6 +505,7 @@ public sealed class ServiceBuilderWindow : Window
     private void Replace(DesignRow old, DesignRow changed, bool redescribe)
     {
         if (design is null) return;
+        if (aiJob is not null) return; // the table is read while the assistant looks at it
         var row = redescribe ? ServiceDesigner.Described(changed) : changed;
         design = FourRules.Checked(design with { Rows = [.. design.Rows.Select(r => r.Number == old.Number ? row : r)] });
         // A drop-down changes as it's used: draw again after it closes, not while it's being picked from.
@@ -416,7 +514,7 @@ public sealed class ServiceBuilderWindow : Window
 
     private void AddLyrics(DesignRow row)
     {
-        var words = InputDialog.Ask(this, "Add lyrics", $"Paste the words for “{row.Title}” (verses separated by a blank line):");
+        var words = LyricsDialog.Ask(this, row.Title);
         if (string.IsNullOrWhiteSpace(words)) return;
         AddLyricsNow(row.Line?.SongTitle ?? row.Title, words);
     }
@@ -449,9 +547,16 @@ public sealed class ServiceBuilderWindow : Window
         aiButton.IsEnabled = why is null && design is not null && aiJob is null && !model.Assistant.IsBusy;
         aiButton.ToolTip = why ?? "The assistant refines the choices below (it can only pick from them, and you still review it)";
         ToolTipService.SetShowOnDisabled(aiButton, true);
-        buildButton.IsEnabled = design is not null && model.ServiceBuildJob is null;
-        buildButton.ToolTip = model.ServiceBuildJob is not null ? "The last service's videos are still being made" : "Makes everything in the table and saves the service, in one step Ctrl+Z takes back";
+        cancelAiButton.Visibility = aiJob is null ? Visibility.Collapsed : Visibility.Visible;
+        buildButton.IsEnabled = design is not null && aiJob is null;
+        buildButton.ToolTip = model.ServiceBuildJob is not null
+            ? "Builds again: the videos still being made for the last build stop first"
+            : "Makes everything in the table and saves the service, in one step Ctrl+Z takes back";
         ToolTipService.SetShowOnDisabled(buildButton, true);
+        stopButton.Visibility = model.ServiceBuildJob is null ? Visibility.Collapsed : Visibility.Visible;
+        reviewRows.IsEnabled = aiJob is null;
+        // Why Design with AI is grey, said where it's seen (a tooltip on a grey button is easy to miss).
+        if (design is not null && aiJob is null && why is not null) cost.Text = $"Design with AI is off: {why}";
     }
 
     /// <summary>Design with AI: the rules' design is sent with its choices; only valid picks come back. Falls back to the rules' design.</summary>
@@ -463,11 +568,18 @@ public sealed class ServiceBuilderWindow : Window
             return;
         }
         aiJob = new CancellationTokenSource();
+        var asked = design;
         DrawAi();
         Say(reviewLine, "The assistant is looking at the service…", "MutedText");
         try
         {
-            var result = await model.DesignServiceWithAiAsync(programmeBox.Text, design, aiJob.Token);
+            var result = await model.DesignServiceWithAiAsync(programmeBox.Text, namesBox.Text, asked, aiJob.Token);
+            // Designed again while it was away (a new programme): its answer is for a table that's gone.
+            if (!ReferenceEquals(design, asked))
+            {
+                Say(reviewLine, "The table changed while the assistant was looking, so its suggestions weren't used.", "Warn");
+                return;
+            }
             design = result.Design;
             DrawReview();
             Say(reviewLine, $"The assistant changed {result.Changed} thing{(result.Changed == 1 ? "" : "s")}" +
@@ -477,6 +589,10 @@ public sealed class ServiceBuilderWindow : Window
         catch (AssistantException e)
         {
             Say(reviewLine, $"{e.Message} The rules' design is unchanged.", "Warn");
+        }
+        catch (OperationCanceledException)
+        {
+            Say(reviewLine, "Cancelled. The table is as it was.", "MutedText");
         }
         finally
         {
@@ -495,20 +611,22 @@ public sealed class ServiceBuilderWindow : Window
         if (replace is null && model.BuiltServiceFor(design) is { } before)
         {
             var answer = MessageBox.Show(this,
-                $"“{before.Name}” was built before.\n\nYes replaces it (the same service, made again from this table).\nNo makes a copy beside it.",
+                $"“{before.Name}” was built before.\n\nYes replaces it: the same service, made again from this table. Changes made to it by hand since (rows moved, added or retitled) are replaced too; a copy of it as it was goes to the library's Trash folder.\nNo makes a copy beside it.",
                 "Service builder", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
             if (answer == MessageBoxResult.Cancel) return;
             replace = answer == MessageBoxResult.Yes;
         }
         buildButton.IsEnabled = false;
+        if (model.ServiceBuildJob is { } running)
+        {
+            Say(reviewLine, "Stopping the last build's videos…", "MutedText");
+            model.StopServiceBuildVideos();
+            try { await running.Done; } catch (OperationCanceledException) { }
+        }
         Say(reviewLine, "Building…", "MutedText");
         try
         {
-            built = await model.BuildServiceAsync(design, choices, replace ?? false, renderSize);
-            built.Changed += () => Dispatcher.BeginInvoke(new Action(DrawJob));
-            DrawJob();
-            DrawCueSheet();
-            cueTab.IsEnabled = true;
+            Attach(await model.BuildServiceAsync(design, choices, replace ?? false, renderSize));
         }
         catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
@@ -523,8 +641,13 @@ public sealed class ServiceBuilderWindow : Window
     private void DrawJob()
     {
         if (built is null) return;
-        Say(reviewLine, $"Built “{built.Service.Name}”: it's open in the SERVICE panel. {built.Status}", "Good");
-        cueLine.Text = built.Making.Count > 0 ? $"Still being made: {string.Join(", ", built.Making)}." : "Every video is made.";
+        var stopped = built.Finished && built.Making.Count > 0;
+        Say(reviewLine, $"Built “{built.Service.Name}”: it's open in the SERVICE panel. {built.Status}", stopped ? "Warn" : "Good");
+        cueLine.Text = built.Making.Count == 0 ? "Every video is made."
+            : stopped ? $"Not made: {string.Join(", ", built.Making)}. Build again (Replace) to make them."
+            : $"Still being made: {string.Join(", ", built.Making)}.";
+        cuePath.Text = $"Saved as {built.CueSheet}";
+        if (built.Finished) DrawCueSheet();
         DrawAi();
     }
 
@@ -535,16 +658,21 @@ public sealed class ServiceBuilderWindow : Window
         var page = Page("Cue sheet", "What the operator reads on the day: when, what the room sees, what you press, what fills a gap. It's saved beside this PC's library data; open it in a browser to print it, or print it from here.");
         page.Children.Add(Buttons(
             EditorKit.Button("Open cue sheet", OpenCueSheetNow, "Opens the printable page in your browser", accent: true),
-            EditorKit.Button("Print…", PrintNow, "Prints the cue sheet")));
+            EditorKit.Button("Print…", PrintNow, "Prints the cue sheet"),
+            EditorKit.Button("Open folder", OpenCueFolderNow, "Shows the folder every cue sheet is saved in (one per service, named by date)")));
         page.Children.Add(cueLine);
+        page.Children.Add(cuePath);
         page.Children.Add(cueRows);
         return page;
     }
 
+    // The cue sheet is of what was built (the table may have changed since; build again to see that).
+    private ServiceDesign? Sheet => built?.Design ?? design;
+
     private void DrawCueSheet()
     {
         cueRows.Children.Clear();
-        if (design is null) return;
+        if (Sheet is not { } design) return;
         cueRows.Children.Add(new TextBlock { Text = design.ServiceName, FontSize = 20, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2) });
         var rules = new WrapPanel { Margin = new Thickness(0, 4, 0, 8) };
         foreach (var rule in FourRules.All)
@@ -571,7 +699,7 @@ public sealed class ServiceBuilderWindow : Window
             Put(grid, 1, Cell($"{row.Title}\n{row.RoomSees}"));
             Put(grid, 2, Cell(row.YouDo));
             Put(grid, 3, Cell(row.Filler, brush: "MutedText"));
-            Put(grid, 4, Cell(string.Join("\n", CueSheet.NotesOf(row)) + (row.StageMessage is { } stage ? $"\nStage: {stage}" : ""), brush: "MutedText"));
+            Put(grid, 4, Cell(string.Join("\n", CueSheet.NotesOf(row)), brush: "MutedText"));
             cueRows.Children.Add(new Border { Child = grid, BorderBrush = EditorKit.Res<Brush>("Border"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 3, 0, 3) });
         }
         cueRows.Children.Add(EditorKit.Section("Rehearsal checklist"));
@@ -586,6 +714,13 @@ public sealed class ServiceBuilderWindow : Window
     }
 
     /// <summary>Opens the saved cue sheet in the default browser.</summary>
+    public void OpenCueFolderNow()
+    {
+        Directory.CreateDirectory(MainViewModel.CueSheetFolder);
+        try { Process.Start(new ProcessStartInfo(MainViewModel.CueSheetFolder) { UseShellExecute = true }); }
+        catch (System.ComponentModel.Win32Exception e) { cueLine.Text = $"The folder couldn't be opened: {e.Message}. It's {MainViewModel.CueSheetFolder}."; }
+    }
+
     public void OpenCueSheetNow()
     {
         if (built?.CueSheet is not { } path || !File.Exists(path)) return;
@@ -596,13 +731,14 @@ public sealed class ServiceBuilderWindow : Window
     // Prints the cue sheet as a plain document (no browser needed).
     private void PrintNow()
     {
-        if (design is null) return;
+        if (Sheet is not { } design) return;
         var dialog = new PrintDialog();
         if (dialog.ShowDialog() != true) return;
         dialog.PrintDocument(((IDocumentPaginatorSource)PrintedCueSheet(design, dialog.PrintableAreaWidth)).DocumentPaginator, design.ServiceName);
     }
 
-    private FlowDocument PrintedCueSheet(ServiceDesign design, double width)
+    /// <summary>The printed cue sheet: the same sections and notes (cue notes, straps, stage messages) as on screen.</summary>
+    public FlowDocument PrintedCueSheet(ServiceDesign design, double width)
     {
         var doc = new FlowDocument { PageWidth = width, ColumnWidth = width, PagePadding = new Thickness(40), FontFamily = new FontFamily("Segoe UI"), FontSize = 10 };
         doc.Blocks.Add(new Paragraph(new Run(design.ServiceName)) { FontSize = 18, FontWeight = FontWeights.SemiBold });
@@ -619,7 +755,18 @@ public sealed class ServiceBuilderWindow : Window
             group.Rows.Add(tr);
         }
         Add(true, "When", "What the room sees", "You do", "Filler", "Notes");
-        foreach (var row in design.Rows) Add(false, row.Clock, $"{row.Title}: {row.RoomSees}", row.YouDo, row.Filler, row.Cue);
+        string? section = null;
+        foreach (var row in design.Rows)
+        {
+            if (row.Section is { } s && s != section)
+            {
+                section = s;
+                var tr = new TableRow();
+                tr.Cells.Add(new TableCell(new Paragraph(new Run(s.ToUpperInvariant())) { Margin = new Thickness(2, 8, 2, 2) }) { ColumnSpan = 5, FontWeight = FontWeights.Bold });
+                group.Rows.Add(tr);
+            }
+            Add(false, row.Clock, $"{row.Title}: {row.RoomSees}", row.YouDo, row.Filler, string.Join("\n", CueSheet.NotesOf(row)));
+        }
         doc.Blocks.Add(table);
         doc.Blocks.Add(new Paragraph(new Run("Rehearsal checklist")) { FontSize = 14, FontWeight = FontWeights.SemiBold, BreakPageBefore = true });
         foreach (var item in CueSheet.Checklist(design, built?.Making ?? [])) doc.Blocks.Add(new Paragraph(new Run($"☐  {item}")) { Margin = new Thickness(0, 2, 0, 2) });

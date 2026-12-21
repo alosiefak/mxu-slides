@@ -82,7 +82,12 @@ public static partial class Moments
     {
         var plain = Plain(line);
         foreach (var (moment, pattern) in Compiled)
-            if (pattern.IsMatch(plain)) return moment;
+        {
+            if (!pattern.IsMatch(plain)) continue;
+            // "Welcome & Opening Prayer" is the welcome: the card says Welcome, the strap says Host.
+            if (moment == Moment.OpeningPrayer && Compiled.First(c => c.Moment == Moment.Welcome).Pattern.IsMatch(plain)) return Moment.Welcome;
+            return moment;
+        }
         return Moment.Other;
     }
 

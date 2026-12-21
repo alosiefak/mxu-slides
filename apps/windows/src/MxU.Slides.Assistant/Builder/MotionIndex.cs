@@ -77,7 +77,7 @@ public sealed partial class MotionIndex(IReadOnlyList<MotionFile> files, string?
         ("new year", ["new year", "newyear", "nye", "happy new year"]),
         ("thanksgiving", ["thanksgiving", "thanks", "grateful", "gratitude"]),
         ("harvest", ["harvest"]),
-        ("pentecost", ["pentecost", "holy spirit", "spirit"]),
+        ("pentecost", ["pentecost"]),
         ("communion", ["communion", "lords supper", "lord s supper", "bread and wine"]),
         ("baptism", ["baptism", "baptisms"]),
         ("worship", ["worship"]),
@@ -174,9 +174,12 @@ public sealed partial class MotionIndex(IReadOnlyList<MotionFile> files, string?
     private sealed record CachedLength(string Relative, long Size, long Ticks, double? Seconds);
 
     /// <summary>
-    /// Reads every video and picture under <paramref name="folder"/>. <paramref name="length"/>
-    /// opens a video for its length (null when it can't); it is asked only for files the cache
-    /// doesn't know. Off the UI thread: a first scan of a big folder takes a while.
+    /// Lists every video and picture under <paramref name="folder"/> and describes each by its
+    /// folder and file name. A file is opened only when its length matters and the name doesn't
+    /// say it (a countdown with no "5 min" in its name), only when it is on this PC (a cloud
+    /// file that is online-only is never pulled down), and only when the cache doesn't know it.
+    /// <paramref name="length"/> reads a length (null when it can't). Off the UI thread; stops
+    /// when <paramref name="cancel"/> is cancelled.
     /// </summary>
     public static MotionIndex Scan(string folder, Func<string, double?> length, string? cachePath = null, CancellationToken cancel = default)
     {
@@ -205,9 +208,10 @@ public sealed partial class MotionIndex(IReadOnlyList<MotionFile> files, string?
             {
                 var info = new FileInfo(path);
                 var known = cache.GetValueOrDefault(relative);
+                var byName = Classify(path, relative, null);
                 if (StillExtensions.Contains(info.Extension.ToLowerInvariant())) seconds = null;
                 else if (known is not null && known.Size == info.Length && known.Ticks == info.LastWriteTimeUtc.Ticks) seconds = known.Seconds;
-                else seconds = length(path);
+                else if (byName.Kind == MotionKind.Countdown && byName.Minutes is null && IsOnThisPc(info)) seconds = length(path);
                 fresh.Add(new CachedLength(relative, info.Length, info.LastWriteTimeUtc.Ticks, seconds));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -218,6 +222,13 @@ public sealed partial class MotionIndex(IReadOnlyList<MotionFile> files, string?
         }
         WriteCache(cachePath, fresh);
         return new MotionIndex(files, folder);
+    }
+
+    /// <summary>False for a cloud file that is only a placeholder (Google Drive or OneDrive "online only"): opening it would download it.</summary>
+    public static bool IsOnThisPc(FileInfo info)
+    {
+        const FileAttributes recallOnOpen = (FileAttributes)0x40000, recallOnDataAccess = (FileAttributes)0x400000;
+        return (info.Attributes & (FileAttributes.Offline | recallOnOpen | recallOnDataAccess)) == 0;
     }
 
     private static Dictionary<string, CachedLength> ReadCache(string? path)

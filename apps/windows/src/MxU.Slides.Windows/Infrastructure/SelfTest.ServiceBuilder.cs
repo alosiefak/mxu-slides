@@ -75,6 +75,8 @@ public sealed partial class SelfTest
             Check("the Yoruba row is read as worship, the library song is matched and the new one is missing",
                 design.Rows.Any(r => r.Moment == Moment.Worship) && design.Rows.Any(r => r.Content.Key == $"song:{faithful.Id}")
                 && design.Missing.Select(r => r.Title).SequenceEqual(["River of Mercy"]));
+            if (design.Missing.Select(r => r.Title).SequenceEqual(["River of Mercy"]) is false || !design.Rows.Any(r => r.Content.Key == $"song:{faithful.Id}"))
+                report.AppendLine($"NOTE  builder rows: {string.Join(" | ", design.Rows.Select(r => $"{r.Title} [{r.Moment}] {r.Content.Key}"))}; library songs named like these: {string.Join(", ", model.Library.All<Presentation>().Where(p => p.Name.Contains("Faithful", StringComparison.OrdinalIgnoreCase) || p.Name.Contains("Mercy", StringComparison.OrdinalIgnoreCase)).Select(p => $"{p.Name} ({p.Folder})"))}");
             var readings = design.Rows.Where(r => r.Moment == Moment.Reading).ToList();
             Check("two readings, the first with Bro. Ade's name strap", readings.Count == 2 && readings[0].Strap?.Name == "Bro. Ade" && readings[0].Content.Key.StartsWith("reading:", StringComparison.Ordinal));
             Check("the prayer request stays out of the design", design.Rows.All(r => !r.Title.Contains("Okafor", StringComparison.Ordinal) && !r.Cue.Contains("Okafor", StringComparison.Ordinal)));
@@ -103,6 +105,19 @@ public sealed partial class SelfTest
             model.RemoveAssistantKey();
             model.UseAssistantServer(null);
 
+            // A late answer never overwrites a table designed again meanwhile (review b-ai-sec-3).
+            model.UseAssistantServer(server.Url);
+            await model.SaveAssistantKeyAsync(AssistantTestKey, CancellationToken.None);
+            server.ThenText(JsonSerializer.Serialize(new { rows = new object[] { new { row = reading.Number, content = reading.Content.Key, background = reading.Background.Key, motion = reading.Motion.Key, cue = "A late answer." } } }));
+            var late = builder.DesignWithAiNow();
+            await builder.DesignNow();
+            await late;
+            Check("a late AI answer doesn't overwrite the table designed again meanwhile, and typed cues stay",
+                builder.Design!.Rows.All(r => r.Cue != "A late answer.") && builder.Status.Contains("changed while", StringComparison.Ordinal)
+                && builder.Design.Rows.First(r => r.Number == reading.Number).Cue.StartsWith("Bring the reading up", StringComparison.Ordinal));
+            model.RemoveAssistantKey();
+            model.UseAssistantServer(null);
+
             builder.AddLyricsNow("River of Mercy", "Verse 1\nRiver of mercy flowing down\nWashing every heart\n\nChorus\nFlow, river, flow\nCarry us home");
             await Delay(300);
             Check("lyrics given for the missing song fill its row", !builder.Design!.Missing.Any() && builder.Design.Rows.Any(r => r.Title == "River of Mercy" && r.Content.Kind == "new"));
@@ -127,7 +142,22 @@ public sealed partial class SelfTest
                 readingDeck is not null && strap is not null && readingDeck.Slides[0].Actions?.Any(a => a.Kind == SlideActionKind.FireOverlay && a.OverlayId == strap.Id) == true
                 && TextOfSlides(readingDeck).Contains("darkness", StringComparison.Ordinal));
             Check("a stage message is ready in the Alerts bin", model.Library.All<AlertPreset>().Any(a => a.Target == AlertTarget.Confidence && a.Name.StartsWith("Stage ·", StringComparison.Ordinal)));
-            Check("the cue sheet is saved", File.Exists(job.CueSheet) && File.ReadAllText(job.CueSheet).Contains(FourRules.NeverBlack, StringComparison.Ordinal));
+            Check("the cue sheet is saved, with the typed cue note, and the service ⋯ menu finds it",
+                File.Exists(job.CueSheet) && File.ReadAllText(job.CueSheet).Contains(FourRules.NeverBlack, StringComparison.Ordinal)
+                && File.ReadAllText(job.CueSheet).Contains("Note: Bring the reading up", StringComparison.Ordinal) && MainViewModel.CueSheetFor(service) == job.CueSheet);
+            // The builder's title cards: the first slide of each card deck and of the sermon.
+            var clipped = model.Library.All<Presentation>().Where(p => p.Folder == MainViewModel.BuilderFolder && p.PresentationKind != PresentationKind.Song && p.Slides.Count > 0 && p.Slides[0].ThemeSlideName is not null)
+                .Select(p => (p, s: p.Slides[0]))
+                .Select(x => (x.p, ids: SlideSceneBuilder.ClippedTextObjectIds(x.s, SlideSceneBuilder.Scene(x.s, model.ThemeById(x.s.ThemeId ?? x.p.ThemeId), x.p), Rendering.TextLayout.OverflowsFrame), x.s))
+                .Where(x => x.ids.Count > 0)
+                .Select(x => $"{x.p.Name}: {string.Join(", ", x.s.Objects.Where(o => x.ids.Contains(o.Id)).Select(o => $"{o.Name} “{o.Text}” {o.TextStyle?.FontSize}"))}").ToList();
+            if (clipped.Count > 0) report.AppendLine($"NOTE  clipped title cards: {string.Join(" | ", clipped)}");
+            if (model.Library.All<Presentation>().FirstOrDefault(p => p.Folder == MainViewModel.BuilderFolder && p.Name == "The Light Has Come") is { } sermonDeck)
+            {
+                var card = sermonDeck.Slides[0];
+                await Snapshot("sb-3-sermon-card", SlideSceneBuilder.Scene(card, model.ThemeById(card.ThemeId ?? sermonDeck.ThemeId), sermonDeck));
+            }
+            Check("every title card's words fit their boxes (the sermon title doesn't run into its kicker)", clipped.Count == 0);
             await Delay(800);
             Save(window, "sb-3-built-service");
 
@@ -136,11 +166,14 @@ public sealed partial class SelfTest
             await Until(() => job.Making.Contains(deepName), making => !making, 240_000);
             Check("the made background reaches the reading's first slide",
                 !job.Making.Contains(deepName) && model.Library.Get<Presentation>(readingDeck!.Id)!.Slides[0].Actions!.Any(a => a.Kind == SlideActionKind.FireMedia));
-            job.Cancel();
-            model.MotionJob?.Cancel();
-            model.OpenerJob?.Cancel();
+            var stop = Descendants<Button>(builder).FirstOrDefault(b => b.Content as string == "Stop making videos");
+            Check("while videos are being made the window has Stop making videos", stop is { IsVisible: true });
+            model.StopServiceBuildVideos();
             await Task.WhenAny(job.Done, Task.Delay(60_000));
-            Check("stopping the job leaves the service usable", model.ServiceBuildJob is null && model.Library.Get<Service>(service.Id) is not null);
+            var stopped = model.Library.Get<Service>(service.Id);
+            Check("stopping the videos leaves the service usable, and their rows say “not made”, not “making…”",
+                model.ServiceBuildJob is null && stopped is not null && !stopped.Items.Any(i => i.Name.Contains("(making", StringComparison.Ordinal))
+                && (job.Making.Count == 0 || stopped.Items.Any(i => i.Name.Contains("(not made:", StringComparison.Ordinal))));
 
             // One press: the reading comes up with its background and the name strap.
             model.SelectedService = model.Services.FirstOrDefault(s => s.Id == service.Id);
@@ -158,15 +191,28 @@ public sealed partial class SelfTest
 
             // The same date again: replace keeps one service (same id); a made background is reused, not made twice.
             var backgrounds = model.Library.All<MediaItem>().Count(m => model.MotionRecipeOf(m) is not null);
+            var decks = model.Library.All<Presentation>().Count(p => p.Folder == MainViewModel.BuilderFolder);
+            var firstActions = model.Library.Get<Presentation>(readingDeck.Id)!.Slides[0].Actions?.Count ?? 0;
             await builder.BuildNow(replace: true, renderSize: (480, 270));
             var again = builder.Built!;
             Check("building the same date again can replace it: still one service, the same one",
                 again.Service.Id == service.Id && model.Library.All<Service>().Count(s => s.ServiceDate == "2026-12-27" && s.Name.StartsWith("Carol Service", StringComparison.Ordinal)) == 1);
             Check("a background made before is reused, not made again", !again.Making.Contains(deepName));
-            again.Cancel();
-            model.MotionJob?.Cancel();
-            model.OpenerJob?.Cancel();
+            Check("building again reuses its decks and songs: no new decks, one River of Mercy, no doubled slide actions",
+                model.Library.All<Presentation>().Count(p => p.Folder == MainViewModel.BuilderFolder) == decks
+                && model.Library.All<Presentation>().Count(p => p.Name == "River of Mercy") == 1
+                && (model.Library.Get<Presentation>(readingDeck.Id)!.Slides[0].Actions?.Count ?? 0) == firstActions);
+            model.StopServiceBuildVideos();
             await Task.WhenAny(again.Done, Task.Delay(60_000));
+
+            // A build whose videos never finished (the app closed mid-way) says so when the builder opens.
+            var left = model.Library.Get<Service>(service.Id)!;
+            var leftRow = left.Items.First(i => i.ItemKind != ServiceItemKind.Header);
+            var leftName = leftRow.Name;
+            leftRow.Name = $"{leftName} (making Made-up Video…)";
+            model.Library.Save(left);
+            Check("leftover “making…” rows are marked not made", model.MarkUnfinishedBuilds() == 1
+                && model.Library.Get<Service>(service.Id)!.Items.Any(i => i.Name.Contains("(not made: Made-up Video", StringComparison.Ordinal)));
             Check("no background was made twice", model.Library.All<MediaItem>().Count(m => model.MotionRecipeOf(m) is not null) <= backgrounds + 1);
 
             builder.ShowCueSheet();
@@ -185,7 +231,7 @@ public sealed partial class SelfTest
             try
             {
                 model.SetMotionLibraryFolder(motionFolder);
-                var index = await model.MotionLibraryAsync(rescan: true);
+                var index = await model.MotionLibraryAsync(rescan: true, cancel: CancellationToken.None);
                 Check("the motion library is read by file names", index.OfKind(MotionKind.Countdown).Count() == 1 && index.OfKind(MotionKind.Background).Count() == 1);
                 var settings = new SettingsWindow(model, model.Outputs!) { Owner = window };
                 windows.Add(settings);

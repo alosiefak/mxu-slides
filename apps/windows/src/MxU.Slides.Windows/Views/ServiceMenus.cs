@@ -30,6 +30,7 @@ public static class ServiceMenus
         var has = service is not null;
         menu.Items.Add(Item("New service", () => model.NewServiceCommand.Execute(null)));
         menu.Items.Add(Item("Service builder…", () => ServiceBuilder.ServiceBuilderWindow.Open(owner, model)));
+        menu.Items.Add(Item("Open cue sheet", () => ServiceBuilder.ServiceBuilderWindow.OpenCueSheetOf(service), service is not null && MainViewModel.CueSheetFor(service) is not null));
         menu.Items.Add(Item("Rename service…", () =>
         {
             if (service is not null && InputDialog.Ask(owner, "Rename service", "Name", service.Name) is { } name) model.RenameService(service, name);

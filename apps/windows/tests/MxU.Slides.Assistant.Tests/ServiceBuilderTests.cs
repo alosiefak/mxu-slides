@@ -90,7 +90,7 @@ public sealed class ServiceBuilderTests : IDisposable
         Assert.NotNull(programme.PrivacyWarning);
         Assert.DoesNotContain(programme.Lines, l => l.Raw.Contains("Okafor", StringComparison.Ordinal));
 
-        var welcome = Assert.Single(lines, l => l.Moment == Moment.OpeningPrayer);
+        var welcome = Assert.Single(lines, l => l.Moment == Moment.Welcome);
         Assert.Equal("Sis. Bola Ade", welcome.Person);
         Assert.Equal(10 * 60, welcome.StartsAt);
         Assert.Equal(Moment.Countdown, lines[0].Moment);
@@ -143,10 +143,10 @@ public sealed class ServiceBuilderTests : IDisposable
     public void ALyricsFileIsCutIntoSongsByTheTitlesWeAreLookingFor()
     {
         const string file = "River of Mercy\n\nVerse 1\nRiver of mercy flowing down\nWashing every heart\n\nChorus\nFlow, river, flow\n\nMorning Has Come\n\nMorning has come and the night is gone\nSing to the King";
+        // A second title the programme doesn't name is still a song of its own, never glued to the first.
         var songs = LyricsSplitter.Split(file, ["River of Mercy"]);
-        var song = Assert.Single(songs);
-        Assert.Equal("River of Mercy", song.Title);
-        Assert.Contains("Morning has come", song.Body, StringComparison.Ordinal);
+        Assert.Equal(["River of Mercy", "Morning Has Come"], songs.Select(s => s.Title));
+        Assert.DoesNotContain("Morning has come", songs[0].Body, StringComparison.Ordinal);
 
         var both = LyricsSplitter.Split(file);
         Assert.Equal(["River of Mercy", "Morning Has Come"], both.Select(s => s.Title));
@@ -184,19 +184,20 @@ public sealed class ServiceBuilderTests : IDisposable
     {
         var library = Path.Combine(folder, "Motion");
         Directory.CreateDirectory(Path.Combine(library, "Countdowns"));
-        File.WriteAllBytes(Path.Combine(library, "Countdowns", "Glow 5 min.mp4"), [1, 2, 3]);
+        File.WriteAllBytes(Path.Combine(library, "Countdowns", "Glow.mp4"), [1, 2, 3]);
         File.WriteAllBytes(Path.Combine(library, "Calm Loop.mp4"), [4]);
         File.WriteAllText(Path.Combine(library, "readme.txt"), "not media");
         var cache = Path.Combine(folder, "cache.json");
         var opened = 0;
         double? Length(string _) { opened++; return 300; }
 
+        // Only the countdown whose name gives no length is opened (a loop's length doesn't matter).
         var first = MotionIndex.Scan(library, Length, cache, TestContext.Current.CancellationToken);
         Assert.Equal(2, first.Files.Count);
-        Assert.Equal(2, opened);
+        Assert.Equal(1, opened);
         var again = MotionIndex.Scan(library, Length, cache, TestContext.Current.CancellationToken);
-        Assert.Equal(2, opened);
-        Assert.Equal(300, again.Find("Countdowns/Glow 5 min.mp4")?.Seconds);
+        Assert.Equal(1, opened);
+        Assert.Equal(300, again.Find("Countdowns/Glow.mp4")?.Seconds);
         Assert.Empty(MotionIndex.Scan(Path.Combine(folder, "nowhere"), Length, null, TestContext.Current.CancellationToken).Files);
     }
 
@@ -389,7 +390,7 @@ public sealed class ServiceBuilderTests : IDisposable
     public void TheAiIsSentNoPrayerRequestsAndOnlyItsRowsChoicesAreKept()
     {
         var design = Designed();
-        var prepared = BuilderAi.Prepare(Programme, design);
+        var prepared = BuilderAi.Prepare(ProgrammeReader.Read(Programme, Library), design);
         Assert.DoesNotContain("Okafor", prepared.Request.Ask, StringComparison.Ordinal);
         Assert.NotNull(prepared.PrivacyWarning);
         var contentKeys = JsonDocument.Parse(BuilderAi.Schema(design)).RootElement.GetProperty("properties").GetProperty("rows").GetProperty("items")
@@ -422,7 +423,7 @@ public sealed class ServiceBuilderTests : IDisposable
         var client = new AssistantClient(new AssistantLog(Path.Combine(folder, "log.jsonl")), server.Url);
         var design = Designed();
         server.ThenText("""{"rows":[{"row":2,"content":"none","background":"made:Nowhere","motion":"opener","cue":"Start it at 9:55 exactly."}]}""");
-        var prepared = BuilderAi.Prepare(Programme, design);
+        var prepared = BuilderAi.Prepare(ProgrammeReader.Read(Programme, Library), design);
         var reply = await client.Ask("sk-ant-api03-test-0123456789abcdefghijklmnop", prepared.Request, TestContext.Current.CancellationToken);
         var applied = BuilderAi.Read(reply.Json, design);
         var countdown = applied.Design.Rows.Single(r => r.Number == 2);

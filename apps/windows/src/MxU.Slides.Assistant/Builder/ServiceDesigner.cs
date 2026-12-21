@@ -344,9 +344,13 @@ public static class ServiceDesigner
                 break;
         }
         if (row.Content.Key == "plain") (sees, youDo) = ("The background holds", "Nothing to press: this row is a reminder");
+        youDo = Capital(youDo);
+        sees = Capital(sees);
         var cue = $"{youDo}. {sees}." + (row.StageMessage is { } stage ? $" Stage: “{stage}”." : "");
-        return row with { RoomSees = sees, YouDo = youDo, Filler = filler, Cue = cue };
+        return row with { RoomSees = sees, YouDo = youDo, Filler = filler, Cue = row.CueEdited ? row.Cue : cue };
     }
+
+    private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     private static string StrapRole(Moment moment, ProgrammeLine line) =>
         moment == Moment.Reading && line.Reference is { } reference ? reference.Display : Moments.Role(moment);
@@ -421,7 +425,7 @@ public static class ServiceDesigner
 
         // A file tagged for another season is wrong today; one tagged for today's is best.
         private int SeasonScore(MotionFile file) =>
-            file.Seasons.Any(seasons.Contains) ? 2 : file.Seasons.Any(s => s is "christmas" or "easter" or "new year" or "thanksgiving" or "harvest" or "pentecost") ? -10 : 0;
+            file.Seasons.Any(seasons.Contains) ? 2 : file.Seasons.Any(s => s is "christmas" or "easter" or "new year" or "thanksgiving" or "harvest") ? -10 : 0;
 
         private IEnumerable<MotionFile> Ranked(IEnumerable<MotionFile> files, Func<MotionFile, int> score, string salt) =>
             files.Select(f => (File: f, Score: score(f))).Where(f => f.Score >= 0)
@@ -437,8 +441,9 @@ public static class ServiceDesigner
             Ranked(motion.OfKind(MotionKind.Countdown).Where(f => f.Minutes is not null), f => SeasonScore(f) * 10 - Math.Abs((f.Minutes ?? 0) - target) * 3 + 20, "countdown").FirstOrDefault();
 
         public List<Pick> Countdowns(int minutes) =>
-            [.. Ranked(motion.OfKind(MotionKind.Countdown), f => SeasonScore(f) * 10 - Math.Abs((f.Minutes ?? minutes) - minutes) * 3 + 20, "countdown")
-                .Take(8).Select(f => new Pick($"motion:{f.Relative}", f.Minutes is { } m ? $"{f.Name} ({m} min)" : f.Name))];
+            // A countdown whose length isn't known never beats one that fits: it may run into the service.
+            [.. Ranked(motion.OfKind(MotionKind.Countdown), f => SeasonScore(f) * 10 - (f.Minutes is { } known ? Math.Abs(known - minutes) * 3 : 18) + 20, "countdown")
+                .Take(8).Select(f => new Pick($"motion:{f.Relative}", f.Minutes is { } m ? $"{f.Name} ({m} min)" : $"{f.Name} (length unknown)"))];
 
         public List<Pick> MiniMovies() =>
             [.. Ranked(motion.OfKind(MotionKind.MiniMovie), f => SeasonScore(f) * 2 + (f.Seconds is null or <= 180 ? 1 : 0), "opener")

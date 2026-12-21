@@ -68,24 +68,30 @@ public static class BuilderAi
         });
     }
 
-    /// <summary>The job: the programme (prayer requests held back) and the design's rows with their choices.</summary>
-    public static ServicePlanReader.Prepared Prepare(string programme, ServiceDesign design)
+    /// <summary>
+    /// The job: the programme as the reader kept it (prayer requests replaced by a placeholder,
+    /// so the text and the rows agree) and the design's rows with their choices. A row read from a
+    /// withheld line is never sent, and a sermon opener's label never carries words from the notes.
+    /// </summary>
+    public static ServicePlanReader.Prepared Prepare(Programme programme, ServiceDesign design)
     {
-        var safe = PrayerPrivacy.Strip(programme.ReplaceLineEndings("\n").Split('\n'));
+        var withheld = programme.Withheld.ToHashSet(StringComparer.Ordinal);
         var ask = new StringBuilder();
         ask.Append(CultureInfo.InvariantCulture, $"The service: {design.Name}, {design.Date:dddd d MMMM yyyy}, starting {design.Start:H\\:mm}. Style: {design.Style}.\n\n");
-        ask.Append("The order of programme as given:\n").Append(string.Join("\n", safe.Lines)).Append("\n\nThe rules' design, row by row:\n");
+        ask.Append("The order of programme as given:\n").Append(programme.SafeText).Append("\n\nThe rules' design, row by row:\n");
         foreach (var row in design.Rows)
         {
+            if (row.Line?.Raw is { } raw && withheld.Contains(raw)) continue;
             ask.Append(CultureInfo.InvariantCulture, $"\nRow {row.Number}: {row.Clock} {Moments.Name(row.Moment)} · “{row.Title}”").Append(row.Strap is { } s ? $" · led by {s.Name}" : "").Append('\n');
             ask.Append("  content now ").Append(row.Content.Key).Append("; choices: ").Append(List(row.ContentChoices)).Append('\n');
             ask.Append("  background now ").Append(row.Background.Key).Append("; choices: ").Append(List(row.BackgroundChoices)).Append('\n');
-            ask.Append("  motion now ").Append(row.Motion.Key).Append("; choices: ").Append(List(row.MotionChoices)).Append('\n');
+            var motion = row.Moment == Moment.Sermon ? row.MotionChoices.Select(p => p.Key == "opener" ? p with { Label = "Sermon title opener" } : p) : row.MotionChoices;
+            ask.Append("  motion now ").Append(row.Motion.Key).Append("; choices: ").Append(List(motion)).Append('\n');
         }
         return new ServicePlanReader.Prepared(new AssistantRequest
         {
             Feature = "Service builder", Instructions = Instructions, Schema = Schema(design), Ask = ask.ToString(), Limit = TimeSpan.FromMinutes(3),
-        }, safe.Warning);
+        }, programme.PrivacyWarning);
     }
 
     private static string List(IEnumerable<Pick> picks) => string.Join("; ", picks.Select(p => $"{p.Key} = {p.Label}"));
@@ -111,7 +117,7 @@ public static class BuilderAi
                 row = Choose(row, answer, "background", r => r.BackgroundChoices, (r, p) => r with { Background = p }, ref ignored);
                 row = Choose(row, answer, "motion", r => r.MotionChoices, (r, p) => r with { Motion = p }, ref ignored);
                 row = ServiceDesigner.Described(row);
-                if (Text(answer, "cue")?.Trim() is { Length: > 0 and <= 400 } cue) row = row with { Cue = $"{cue} ({row.YouDo}.)" };
+                if (Text(answer, "cue")?.Trim() is { Length: > 0 and <= 400 } cue) row = row with { Cue = cue, CueEdited = true };
                 if (row != before) changed++;
                 rows[at] = row;
             }
