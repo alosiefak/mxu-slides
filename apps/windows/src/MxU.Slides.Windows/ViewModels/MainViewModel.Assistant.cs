@@ -219,8 +219,9 @@ public sealed partial class MainViewModel
         var uid = Settings.SpotterInputUid;
         if (uid is null || AudioDeviceList.InputDevice(uid) is null) uid = AudioDeviceList.InputDevices().FirstOrDefault()?.Uid;
         if (uid is null) return null;
-        if (AudioInputs.ForUid(uid) is { } entry && AudioInputs.Source(entry.Id) is { } shared) return shared.Open(consumer, out problem);
-        return new AudioInputSource(uid, InputChannelSelection.Default).Open(consumer, out problem);
+        var channels = SpotterChannels.Selection(Settings.SpotterChannel, AudioDeviceList.InputDevice(uid)?.ChannelCount ?? 2);
+        if (AudioInputs.ForUid(uid) is { } entry && entry.Channels == channels && AudioInputs.Source(entry.Id) is { } shared) return shared.Open(consumer, out problem);
+        return new AudioInputSource(uid, channels).Open(consumer, out problem);
     }
 
     public void StopSpotter(string? why = null)

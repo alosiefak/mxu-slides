@@ -16,6 +16,12 @@ public sealed partial class AppSettings
     /// <summary>The sound input the scripture spotter listens to (the device's id); null = the first one found.</summary>
     public string? SpotterInputUid { get; set; }
 
+    /// <summary>
+    /// Which input of that sound card the spotter hears: null = inputs 1–2 together; 0 = input 1 alone,
+    /// 1 = input 2 alone, and so on (for a desk's aux plugged into one input of a multi-input card).
+    /// </summary>
+    public int? SpotterChannel { get; set; }
+
     /// <summary>Where live captions show: "stage" (the stage screens), "audience" or "both". Null = stage.</summary>
     public string? CaptionsTarget { get; set; }
 

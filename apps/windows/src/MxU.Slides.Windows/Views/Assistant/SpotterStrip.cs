@@ -45,6 +45,9 @@ public sealed class SpotterStrip : UserControl
         var inputs = InputPicker();
         DockPanel.SetDock(inputs, Dock.Left);
         top.Children.Add(inputs);
+        channelHolder.Content = ChannelPicker();
+        DockPanel.SetDock(channelHolder, Dock.Left);
+        top.Children.Add(channelHolder);
         DockPanel.SetDock(cpu, Dock.Right);
         top.Children.Add(cpu);
         top.Children.Add(status);
@@ -82,12 +85,38 @@ public sealed class SpotterStrip : UserControl
         {
             if (uid.Length == 0 || uid == model.Settings.SpotterInputUid) return;
             model.Settings.SpotterInputUid = uid;
+            model.Settings.SpotterChannel = null; // another card: start again from inputs 1–2
             model.Settings.Save();
+            channelHolder.Content = ChannelPicker();
             if (model.SpotterListening) await model.StartSpotterAsync();
         }, minWidth: 200);
         picker.MaxWidth = 260;
         picker.Margin = new Thickness(0, 0, 10, 0);
         picker.ToolTip = "The sound input the preacher's microphone comes in on";
+        return picker;
+    }
+
+    // Which input of the card: "Inputs 1–2" or one input alone (the desk's aux on input 3, say).
+    private readonly ContentControl channelHolder = new();
+
+    private ComboBox ChannelPicker()
+    {
+        var uid = model.Settings.SpotterInputUid;
+        var device = (uid is null ? null : AudioDeviceList.InputDevice(uid)) ?? AudioDeviceList.InputDevices().FirstOrDefault();
+        var choices = SpotterChannels.Choices(device?.ChannelCount ?? 2);
+        var key = (int? c) => c is { } n ? n.ToString(System.Globalization.CultureInfo.InvariantCulture) : "both";
+        var current = choices.Any(c => c.Channel == model.Settings.SpotterChannel) ? model.Settings.SpotterChannel : null;
+        var picker = EditorKit.Picker(choices.Select(c => new EditorChoice(key(c.Channel), c.Label)).ToList(), key(current), async id =>
+        {
+            int? channel = id == "both" ? null : int.Parse(id, System.Globalization.CultureInfo.InvariantCulture);
+            if (channel == model.Settings.SpotterChannel) return;
+            model.Settings.SpotterChannel = channel;
+            model.Settings.Save();
+            if (model.SpotterListening) await model.StartSpotterAsync();
+        }, minWidth: 110);
+        picker.Margin = new Thickness(0, 0, 10, 0);
+        picker.IsEnabled = choices.Count > 1;
+        picker.ToolTip = "Which input of the sound card the pulpit microphone comes in on";
         return picker;
     }
 
