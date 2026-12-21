@@ -297,6 +297,7 @@ public sealed partial class SelfTest(MainWindow window, MainViewModel model, str
             await Section("FollowSermon", FollowSermonCheck);
             await Section("StreamOutput", StreamOutputCheck);
             await Section("TitleCollection", TitleCollectionCheck);
+        await Section("ListenSoak", ListenSoakCheck);
         }
         catch (Exception ex)
         {

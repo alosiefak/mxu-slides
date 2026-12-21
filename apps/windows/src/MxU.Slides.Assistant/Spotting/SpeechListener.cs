@@ -72,6 +72,14 @@ public sealed class SpeechListener : IDisposable
     /// <summary>The worker went away.</summary>
     public event Action? Ended;
 
+    /// <summary>A worker process ended, with its exit code (null when it couldn't be read). Raised on a reader thread, for the log.</summary>
+    public event Action<int?>? Exited;
+
+    /// <summary>Seconds of sound (at 16 kHz) handed to the worker so far: what was heard at <c>At</c> was said about this long ago, less the piece's own length.</summary>
+    public double FedSeconds => Interlocked.Read(ref fedSamples) / 16000.0;
+
+    private long fedSamples;
+
     public bool IsRunning => process is { HasExited: false };
 
     /// <summary>All the processor time recognition has used since it started.</summary>
@@ -143,6 +151,7 @@ public sealed class SpeechListener : IDisposable
         carry = at - frames;
         if (count == 0) return;
         if (count < bytes.Length) Array.Resize(ref bytes, count);
+        Interlocked.Add(ref fedSamples, count / 2);
         // Never wait on the capture thread: when the queue is full, the oldest sound goes.
         try
         {
@@ -232,6 +241,7 @@ public sealed class SpeechListener : IDisposable
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
         SampleCpu();
+        Exited?.Invoke(ExitCode(worker));
         if (stopped) return;
         // Whisper's native code died before it was ready (a crash in loading, say): start a
         // Windows worker in its place, so the operator still has a listener.
@@ -248,6 +258,13 @@ public sealed class SpeechListener : IDisposable
             catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         }
         Ended?.Invoke();
+    }
+
+    // The worker's exit code once its output has ended (it may take a moment to finish exiting).
+    private static int? ExitCode(Process worker)
+    {
+        try { return worker.WaitForExit(2000) ? worker.ExitCode : null; }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { return null; }
     }
 
     public void Dispose()

@@ -169,25 +169,49 @@ public sealed partial class MainViewModel
         spotter.Spotted += spot => dispatcher.BeginInvoke(() => OnSpotted(spot));
         var ears = NewSpeechListener(out var note); // MainViewModel.Whisper.cs
         SpotterNote = note;
-        ears.Noted += why => dispatcher.BeginInvoke(() =>
+        var log = spotterLog = new SpotterLog(); // MainViewModel.ListenLog.cs
+        LogSpotterStart(ears);
+        if (note is not null) Log.Warn($"Listen for scripture: {note}");
+        ears.Noted += why =>
         {
-            if (!ReferenceEquals(spotterEars, ears)) return;
-            SpotterNote = why;
-            SpotterChanged?.Invoke();
-        });
+            Log.Warn($"Listen for scripture: {why}");
+            dispatcher.BeginInvoke(() =>
+            {
+                if (!ReferenceEquals(spotterEars, ears)) return;
+                SpotterNote = why;
+                SpotterChanged?.Invoke();
+            });
+        };
+        ears.Paced += log.Paced;
+        ears.Exited += code => Log.Info($"Listen for scripture: the speech worker ended (exit code {code?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unknown"})");
         var mine = spotter;
         var cancel = spotterCancel.Token;
         ears.Heard += heard =>
         {
             mine.Hear(heard, cancel);
-            if (!heard.FromGrammar) dispatcher.BeginInvoke(() => SpotterSays(heard: heard.Text));
-            if (!heard.FromGrammar) dispatcher.BeginInvoke(() => FollowHear(heard)); // Phase 22: Follow the sermon hears the same words
+            if (heard.FromGrammar) return;
+            log.Heard(ears.FedSeconds - heard.At.TotalSeconds);
+            // One job on the UI thread for both, not two (Phase 22: Follow the sermon hears the same words).
+            dispatcher.BeginInvoke(() =>
+            {
+                using var _ = UiWork.Doing("Listen for scripture: a line heard");
+                SpotterSays(heard: heard.Text);
+                FollowHear(heard);
+            });
         };
-        ears.Ready += language => dispatcher.BeginInvoke(() => SpotterSays(status: $"Listening ({language}, on this PC only)"));
-        ears.Failed += problem => dispatcher.BeginInvoke(() =>
+        ears.Ready += language =>
         {
-            if (ReferenceEquals(spotterEars, ears)) StopSpotter(problem);
-        });
+            Log.Info($"Listen for scripture: ready ({language})");
+            dispatcher.BeginInvoke(() => SpotterSays(status: $"Listening ({language}, on this PC only)"));
+        };
+        ears.Failed += problem =>
+        {
+            Log.Warn($"Listen for scripture failed: {problem}");
+            dispatcher.BeginInvoke(() =>
+            {
+                if (ReferenceEquals(spotterEars, ears)) StopSpotter(problem);
+            });
+        };
         ears.Ended += () => dispatcher.BeginInvoke(() =>
         {
             if (ReferenceEquals(spotterEars, ears)) StopSpotter("The speech recognizer stopped.");
@@ -198,7 +222,9 @@ public sealed partial class MainViewModel
         }
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
+            Log.Warn($"Listen for scripture: the speech worker couldn't start: {e.Message}");
             ears.Dispose();
+            spotterLog = null;
             SpotterSays(status: "The speech recognizer couldn't start.");
             return;
         }
@@ -215,6 +241,7 @@ public sealed partial class MainViewModel
         spotterClock = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) =>
         {
             SpotterCpu = ears.SampleCpu();
+            if (log.Tick(SpotterCpu) is { } minute) Log.Info(minute);
             SpotterChanged?.Invoke();
         }, dispatcher);
         SpotterSays(status: Starting(ears));
@@ -240,6 +267,12 @@ public sealed partial class MainViewModel
         spotterCancel = null;
         spotterSound?.Dispose();
         spotterSound = null;
+        if (spotterEars is { } ears && spotterLog is { } log)
+        {
+            ears.SampleCpu();
+            Log.Info($"Listen for scripture: stopped{(why is { Length: > 0 } ? $" ({why})" : "")} {log.Summary(ears.CpuTotal)}");
+        }
+        spotterLog = null;
         spotterEars?.Dispose();
         spotterEars = null;
         SpotterCpu = 0;
@@ -258,6 +291,9 @@ public sealed partial class MainViewModel
     // the middle of something of their own there; it is never shown. Enter (the operator's) shows it.
     private void OnSpotted(Spot spot)
     {
+        using var _ = UiWork.Doing("Listen for scripture: a passage offered");
+        spotterLog?.Spotted();
+        Log.Info($"Listen for scripture: offered {spot.Display}{(spot.Source == SpotSource.Assistant ? " (the assistant's guess)" : "")}");
         foreach (var gone in Spots.Where(s => spotter?.Spots.Contains(s) == false).ToList()) Spots.Remove(gone);
         Spots.Insert(0, spot);
         while (Spots.Count > 8) Spots.RemoveAt(Spots.Count - 1);
