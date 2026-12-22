@@ -18,7 +18,9 @@ Branch `phase28/exact-countdown`, from `main`, 22 December 2026. Separate from P
 ## Test runs
 
 - All 35 countdown unit tests and the whole `Countdown` self-test section pass.
-- The full suites were run while a film was rendering on the same laptop, which had the processor nearly full. Two unit tests failed and passed when run alone; the full self-test ran out of its 45 minutes. See the last commit for the rerun.
+- The first full run shared the laptop with a film render and was not reliable. It was done again on a free laptop: 4,681 of 4,691 unit tests passed, 9 were skipped and 1 failed; 1,480 self-test checks passed and 1 failed.
+- The self-test failure (a half-hidden Overlays button) passed when its section was run again.
+- The unit test failure is not from this branch. `ATrackStillEndsOnTimeWhenThePoolIsBusy` also failed for `main`, unchanged, in 5 of 7 runs from other folders, and it passes when run alone. The cause has not been looked into.
 
 ## Not checked
 
