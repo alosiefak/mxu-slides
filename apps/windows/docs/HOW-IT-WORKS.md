@@ -1584,6 +1584,29 @@ The walkthrough is [phase20/whisper.md](phase20/whisper.md).
 
 **Limits.** Never tried on a real ATEM: the key quality on blue and the `KeOn` byte layout are tested only against the simulator. Panels cover the whole text box, so a lyric bar is wider than its words. Edges can blend for a moment while words animate in. The walkthrough is [phase23/stream-output.md](phase23/stream-output.md).
 
+## 82. The midnight countdown (22 December 2026)
+
+A countdown film is only right if it reaches zero at midnight, not five minutes after someone clicked it. **Media › Midnight countdown…** does that. You choose the film, read when it lands ("Midnight at the end of Thursday 31 December 2026. The film starts at 11:55:00 PM"), and press **Get ready for midnight**. The volunteer's page is [phase28-countdown-for-volunteers.md](phase28-countdown-for-volunteers.md).
+
+**The one idea.** The app never asks "how long has the film been playing?" About ten times a second it asks "how long until midnight?", and works out where the film ought to be: *film position = 300 − seconds left* (this film's own zero is at 5:00). Starting late, a crash, a pause, a laptop that slept and a corrected clock then all need the same answer, so there is only one piece of code to get right.
+
+- **`Core/Countdown/CountdownPlan.cs`** holds the plan (film, date and time, where the film's zero is) and `At(...)`, which turns a time into *waiting*, *playing*, *after zero* or *finished*. The time is kept as London wall time with its zone, so a PC set to another zone still lands right. The seconds left never go below nothing.
+- **`Core/Countdown/CountdownRun.cs`** is the minder. Each `Tick` is given the clock and what the film's player is doing, and answers: put it up, move it to here, set it playing, or cover it.
+  - It moves the film only when it is more than 0.2 seconds out, and at most every two seconds. A move takes a moment to happen, so it measures that and aims ahead next time.
+  - It never aims past zero before zero, so the year can't show early.
+  - Once zero has come it uses a clock that only goes forward. If Windows puts the PC's clock back a second later, the new year isn't counted down twice.
+- **`Core/Countdown/CountdownCard.cs`** is the backup: plain large numbers on ivory, then 2027 and HAPPY NEW YEAR. It covers the screen when the film is missing, won't open, or has stopped moving for a second and a half. The film gets the screen back when it is running on time again.
+- **`ViewModels/MainViewModel.Countdown.cs`** reads the clocks and the player and does what the minder says. It fires the film like any other video, but with no ending set, so the last picture stays up instead of going black.
+- **`Views/CountdownWindow.cs`** is the form, and **`Views/CountdownBanner.cs`** the bar across the top. Volunteer Mode swaps the whole window's content, so it has a bar of its own.
+
+**The operator always wins.** Stop, a Clear, a slide or another video takes the countdown off and it does not come back by itself. **Put it back** joins again at the right place. A crash is different: nobody chose that, so opening the app again carries on by itself.
+
+**Practice** is the same code with a pretend deadline a few seconds or minutes away, and a PRACTICE label on the screens. It never saves anything, and it gives way if the real countdown falls due.
+
+The plan is in this PC's `settings.json` (`AppSettings.Countdown.cs`), never in the library, so a Mac sharing the library is not affected. For the last twelve hours before it lands, the app also keeps the PC from going to sleep.
+
+Tests: `tests/MxU.Slides.Core.Tests/Countdown/` runs pretend evenings with a pretend clock. The self-test's `Countdown` section plays a film on a stand-in screen. Give it the real one with `$env:MXU_SLIDES_TEST_COUNTDOWN = 'path to the film'`; without that it makes a plain 32-second one.
+
 ## Things to try, to learn by doing
 
 1. **Add a section name.** Make "Spontaneous" a recognised label. In `Lyrics/Reflow.cs`, add it to the list of names just above `LabelPattern`, then add a test in `ReflowTests.cs` and run `dotnet test`.
@@ -1614,3 +1637,4 @@ The walkthrough is [phase20/whisper.md](phase20/whisper.md).
 26. **Teach the follower a phrase.** Open `tests/MxU.Slides.Assistant.Tests/FollowSermonTests.cs` and find the everyday sentences that must flag nothing. Add one a preacher at your church really says, and see whether it stays quiet. Then read the guards in `Following/PointMatcher.cs` (section 80).
 27. **Compare two versions.** In `tests/MxU.Slides.Core.Tests/Updates/UpdateLogicTests.cs`, find the version tests. Add a line checking that `2026.12.22.10` is newer than `2026.12.22.9`, and read `AppVersion` to see why text sorting would get it wrong (section 79).
 28. **Find the mush.** Open `tests/MxU.Slides.Core.Tests/Outputs/StreamOutputTests.cs` and find the test that checks panels are fully opaque. Change the panel's opacity in `StreamTreatments.Solidify` to 0.9, run the tests and see which one notices, then put it back (section 81).
+29. **Miss midnight.** Open `tests/MxU.Slides.Core.Tests/Countdown/CountdownTests.cs` and read `MidnightComesOnceEvenIfTheClockIsPutBack`. Then delete the line in `CountdownRun.Tick` that starts `if (zeroHost is` (and the `else` after it), run the tests, see what the congregation would have seen, and put it back (section 82).

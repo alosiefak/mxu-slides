@@ -585,7 +585,12 @@ public sealed class OutputManager
     }
 
     private void UpdateKeepAwake() =>
-        KeepAwake.Set(settings.PreventSleep && (windows.Values.Any(w => w.IsVisible) || feeds.Count > 0));
+        KeepAwake.Set(settings.PreventSleep && (windows.Values.Any(w => w.IsVisible) || feeds.Count > 0) || AlsoAwake?.Invoke() == true);
+
+    /// <summary>Another reason not to sleep: a countdown that must start by itself (MainViewModel.Countdown.cs).</summary>
+    public Func<bool>? AlsoAwake { get; set; }
+
+    public void RefreshKeepAwake() => UpdateKeepAwake();
 
     /// <summary>Flashes each display's number and name on it for a few seconds.</summary>
     public static void Identify()

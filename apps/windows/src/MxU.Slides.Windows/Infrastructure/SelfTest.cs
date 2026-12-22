@@ -246,6 +246,7 @@ public sealed partial class SelfTest(MainWindow window, MainViewModel model, str
 
             await Section("Cue", CueCheck);
             await Section("CornerLogo", CornerLogoCheck);
+            await Section("Countdown", CountdownCheck);
             await Section("Effects", EffectsCheck);
             await Section("Music", MusicCheck);
             await Section("LiveInput", LiveInputCheck);

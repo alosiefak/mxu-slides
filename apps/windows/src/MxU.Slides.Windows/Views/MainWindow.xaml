@@ -182,6 +182,7 @@
         <StackPanel Grid.Row="1">
             <f:FollowBanner xmlns:f="clr-namespace:MxU.Slides.Windows.Views.Follow" /><!-- Backing up another computer (Views/Follow) -->
             <v:UpdateBanner xmlns:v="clr-namespace:MxU.Slides.Windows.Views" x:Name="UpdateBar" /><!-- A new version is out (Views/UpdateBanner.cs) -->
+            <v:CountdownBanner xmlns:v="clr-namespace:MxU.Slides.Windows.Views" x:Name="CountdownBar" /><!-- The midnight countdown: waiting, running, Stop (Views/CountdownBanner.cs) -->
             <Border Background="#1E3A5F" Padding="12,6" Visibility="{Binding Notice, Converter={StaticResource VisibleWhenSet}}">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Command="{Binding DismissNoticeCommand}" Content="Dismiss" />
@@ -783,6 +784,7 @@
                                    VerticalAlignment="Center" Margin="0,0,12,0" FontSize="11" />
                         <Button Click="MotionBackground_Click" Loaded="MotionBackground_Loaded" Content="Motion background…" Margin="0,0,6,0" ToolTip="Make a seamless looping animated background: aurora, light rays, bokeh, smoke, waves…" />
                         <Button Click="Opener_Click" Content="Make an opener…" Margin="0,0,6,0" ToolTip="Make a sermon-series bumper, a countdown, a photo montage cut to music or an announcement loop" />
+                        <Button Command="{Binding OpenCountdownCommand}" Content="Midnight countdown…" Margin="0,0,6,0" ToolTip="A countdown film that starts by itself and reaches zero at an exact time, with a practice mode" />
                         <Button Click="VideoInputs_Click" Content="Video inputs…" Margin="0,0,6,0" ToolTip="Cameras, capture cards and NDI sources" />
                         <Button Command="{Binding ImportMediaCommand}" Content="+ Import images &amp; videos" />
                     </StackPanel>

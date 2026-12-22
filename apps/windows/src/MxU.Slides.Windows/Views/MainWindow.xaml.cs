@@ -61,6 +61,7 @@ public partial class MainWindow : Window
         if (model.Settings.OutputsOnAtLaunch) outputs.Apply();
         model.RenderOutputs(SceneTransition.Cut);
         UpdateOutputStatus();
+        model.InitializeCountdown(); // a midnight countdown that was ready goes on waiting, or joins late
         Log.Info($"Main window ready; {Displays.All().Count} display(s) connected");
     }
 
