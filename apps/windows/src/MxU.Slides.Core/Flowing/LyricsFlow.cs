@@ -24,6 +24,12 @@ public sealed record LyricsFlowSettings(LyricsStyle Style = LyricsStyle.Slides, 
 
     /// <summary>How much of the picture's width the words may use.</summary>
     public const double Width = 0.84;
+
+    /// <summary>
+    /// The most any other line may be, against the line being sung. The church must know at a glance
+    /// which words to sing, so in every style the live line is at least twice the size of the rest.
+    /// </summary>
+    public const double WaitingSize = 0.5;
 }
 
 /// <summary>
@@ -56,19 +62,17 @@ public sealed record LyricsTrack(double From, double To, double FromDim, double 
 /// <summary>How one line stands at one moment, against its own box in the middle of the picture.</summary>
 public readonly record struct LyricPose(double X, double Y, double Scale, double Roll, double Opacity, double Blur)
 {
-    public static LyricPose Between(LyricPose a, LyricPose b, double t)
+    /// <param name="depth">Sizes mix the way distance does, so a line coming nearer grows as it would to a camera. Not in the column, where it would pull the left edge about.</param>
+    public static LyricPose Between(LyricPose a, LyricPose b, double t, bool depth = true)
     {
         double Mix(double from, double to) => from + (to - from) * t;
-        // Sizes mix the way distance does, so a line coming nearer grows as it would to a camera.
-        return new LyricPose(Mix(a.X, b.X), Mix(a.Y, b.Y), 1 / Mix(1 / a.Scale, 1 / b.Scale), Mix(a.Roll, b.Roll), Mix(a.Opacity, b.Opacity), Mix(a.Blur, b.Blur));
+        return new LyricPose(Mix(a.X, b.X), Mix(a.Y, b.Y), depth ? 1 / Mix(1 / a.Scale, 1 / b.Scale) : Mix(a.Scale, b.Scale), Mix(a.Roll, b.Roll), Mix(a.Opacity, b.Opacity), Mix(a.Blur, b.Blur));
     }
 }
 
 /// <summary>The song as laid out for one style: how tall each line is, and where each stands when any other is live.</summary>
 public sealed class LyricsLayout(LyricsStyle style, SceneSize canvas, double size, IReadOnlyList<double> heights)
 {
-    private const double Small = 0.96;
-
     private double Gap => size * 0.72;
 
     /// <summary>Line <paramref name="line"/> with the picture at <paramref name="at"/> (between two lines, part of the way).</summary>
@@ -76,7 +80,7 @@ public sealed class LyricsLayout(LyricsStyle style, SceneSize canvas, double siz
     {
         var low = (int)Math.Floor(at);
         var part = at - low;
-        var pose = part < 1e-6 ? Settled(line, low, dim) : LyricPose.Between(Settled(line, low, dim), Settled(line, low + 1, dim), part);
+        var pose = part < 1e-6 ? Settled(line, low, dim) : LyricPose.Between(Settled(line, low, dim), Settled(line, low + 1, dim), part, depth: style != LyricsStyle.Column);
         // Lines fade away as they run off the top or bottom rather than being cut by the edge.
         var height = Height(line) * pose.Scale;
         var over = Math.Abs(pose.Y) + height / 2 - canvas.Height / 2;
@@ -97,13 +101,22 @@ public sealed class LyricsLayout(LyricsStyle style, SceneSize canvas, double siz
     {
         var step = Math.Sign(away);
         var y = 0.0;
-        for (var i = live; i != line; i += step) y += step * (Height(i) / 2 + Gap + Height(i + step) / 2);
+        for (var i = live; i != line; i += step)
+        {
+            var near = Math.Abs(i - live);
+            // A clear space round the live line; the waiting ones sit closer together.
+            y += step * (Height(i) * InList(near) / 2 + Gap * (near == 0 ? 0.9 : 0.5) + Height(i + step) * InList(near + 1) / 2);
+        }
         var n = Math.Abs(away);
-        var left = -canvas.Width * LyricsFlowSettings.Width * (1 - Small) / 2; // a smaller line keeps the same left edge
+        var size = InList(n);
+        var left = -canvas.Width * LyricsFlowSettings.Width * (1 - size) / 2; // a smaller line keeps the same left edge
         return away < 0
-            ? new LyricPose(left, y, Small, 0, n > LyricsFlowSettings.Sung ? 0 : 0.38 * Math.Pow(0.68, n - 1), 3.5 * Math.Min(n, 3))
-            : new LyricPose(left, y, Small, 0, n > LyricsFlowSettings.Coming ? 0 : Math.Max(0.32, 0.5 * Math.Pow(0.88, n - 1)), Math.Min(n, 3));
+            ? new LyricPose(left, y, size, 0, n > LyricsFlowSettings.Sung ? 0 : 0.38 * Math.Pow(0.68, n - 1), 3.5 * Math.Min(n, 3))
+            : new LyricPose(left, y, size, 0, n > LyricsFlowSettings.Coming ? 0 : Math.Max(0.32, 0.5 * Math.Pow(0.88, n - 1)), Math.Min(n, 3));
     }
+
+    /// <summary>How big a line is in the column: the live one whole, the next half its size, the ones after a little less.</summary>
+    private static double InList(int away) => away == 0 ? 1 : LyricsFlowSettings.WaitingSize * Math.Pow(0.9, Math.Min(away, 4) - 1);
 
     /// <summary>Depth: coming lines wait small and far off below the live one; a sung line passes the camera.</summary>
     private LyricPose InDepth(int line, int live, int away)
@@ -122,12 +135,12 @@ public sealed class LyricsLayout(LyricsStyle style, SceneSize canvas, double siz
             y += below + Gap * (0.35 + 0.35 * Far(i - live)) + half;
             below = half;
         }
-        var opacity = away > LyricsFlowSettings.Coming ? 0 : Math.Max(0.32, 0.55 * Math.Pow(0.86, away - 1));
+        var opacity = away > LyricsFlowSettings.Coming ? 0 : Math.Max(0.32, 0.5 * Math.Pow(0.86, away - 1));
         return new LyricPose(tunnel ? 0 : Sway(line, live), y, Far(away), tunnel ? 0 : Roll(line, live), opacity, 0);
     }
 
-    /// <summary>How big a line looks from the live one's place: a camera 1.1 screens away, lines 0.55 or 1.6 apart.</summary>
-    private double Far(int away) => style == LyricsStyle.Tunnel ? 1.1 / (1.1 + 1.0 * away) : 1.1 / (1.1 + 0.75 * away);
+    /// <summary>How big a line looks from the live one's place: a camera 1.1 screens away, lines 1.1 or 1.5 apart, so the next is half the size or less.</summary>
+    private double Far(int away) => 1.1 / (1.1 + (style == LyricsStyle.Tunnel ? 1.5 : 1.1) * away);
 
     // A gentle path that never repeats, the same every time the song is sung.
     private static double Wander(double k) => Math.Sin(k * 12.9898 + 4.1414) * 0.5 + Math.Sin(k * 3.7 + 1.3) * 0.5;

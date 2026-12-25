@@ -1626,6 +1626,8 @@ The design is Josh Nassar's Worship Lyrics for ProPresenter ([notice](THIRD-PART
 
 **The one idea.** Usually each slide replaces the last. Here the slide layer holds *every line of the song at once*, and one number says where in the song the picture is. Pressing Next slides that number from 3 to 4. `LyricsLayout.Pose(line, number)` says where each line stands for any number, even 3.4. A jump back to the chorus, or a press in the middle of a move, is only a new start and end, so nothing ever jumps.
 
+**One line to sing.** The line being sung is always at least twice the size of any other, as well as brighter, so the church never reads the wrong one. `WaitingSize` in `LyricsFlow.cs` is that rule, and a test checks all three styles against it.
+
 - `Core/Flowing/LyricsFlow.cs`: the lines, the moving number (`LyricsTrack`) and the three styles.
 - `Core/Scene/ShowState.LyricsFlow.cs`: puts the lines on the slide layer. The lines keep the same ids from slide to slide, which is how the transition engine knows not to dissolve them.
 - The words are drawn once and then only moved, scaled and faded, so it stays smooth.

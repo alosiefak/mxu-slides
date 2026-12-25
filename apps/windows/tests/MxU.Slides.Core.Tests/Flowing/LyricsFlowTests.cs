@@ -74,6 +74,33 @@ public class LyricsFlowTests
         }
     }
 
+    [Theory]
+    [InlineData(LyricsStyle.Column)]
+    [InlineData(LyricsStyle.Space)]
+    [InlineData(LyricsStyle.Tunnel)]
+    public void EveryOtherLineIsHalfTheSizeOrLessSoTheChurchSingsTheRightOne(LyricsStyle style)
+    {
+        var (show, song) = (Showing(style), Song());
+        foreach (var place in new[] { 1, 2, 3, 5, 6 })
+        {
+            Go(show, song, place, place * 10);
+            var others = At(show, place * 10 + 5).Where(i => i.Item.Render.Opacity <= 0.95).ToList();
+            Assert.All(others, i => Assert.InRange(i.Motion.Scale, 0.05, LyricsFlowSettings.WaitingSize));
+            Assert.All(others, i => Assert.InRange(i.Item.Render.Opacity, 0, 0.5));
+        }
+    }
+
+    [Fact]
+    public void InTheColumnTheLeftEdgeStaysStillWhileALineGrows()
+    {
+        var (show, song) = (Showing(LyricsStyle.Column), Song());
+        Go(show, song, 1, 10);
+        Go(show, song, 2, 20);
+        foreach (var now in new[] { 20, 20.05, 20.15, 20.3, 21 })
+            Assert.All(At(show, now), i => Assert.Equal(1920 * (1 - LyricsFlowSettings.Width) / 2,
+                960 + i.Motion.Translate.Dx - i.Item.Render.Frame.Width * i.Motion.Scale / 2, 6));
+    }
+
     [Fact]
     public void MovingOnGlidesWithoutADissolve()
     {
