@@ -104,7 +104,7 @@ public sealed partial class MainViewModel
         var theme = ThemeFor(slide, presentation);
         // A slide (or its service item) can switch the output preset first, as on the Mac.
         if (runActions) Actions.ApplyPresetSwitches(slide, itemId);
-        Show.Fire(slide, presentation, theme, arrangementId, arrivesSettled: fireSettled);
+        Show.Fire(slide, presentation, theme, arrangementId, arrivesSettled: fireSettled, occurrence: occurrence);
         Live = new LiveContext(itemId, presentation.Id, arrangementId, occurrence);
         // Each layer changes the Mac's way: the slide's own transition, else its presentation's, else Settings'.
         RenderOutputs(SceneTransition.Automatic);
@@ -420,6 +420,7 @@ public sealed partial class MainViewModel
             WireLooks();
             PlanStream(); // Phase 23: what the stream and the church screens do with what is live
             Show.Pager ??= TextLayout.Pager;
+            WireLyrics(); // Phase 29: flowing lyrics (MainViewModel.LyricsFlow.cs)
             Show.PageTurn = PageTurn();
             var looks = SyncLooks();
             // Full-screen media wears its media item's effects and look (MainViewModel.MediaLooks.cs).

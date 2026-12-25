@@ -84,6 +84,7 @@
 
         <!-- Notices (the same as the main window's). -->
         <v:CountdownBanner DockPanel.Dock="Top" />
+        <v:TriviaBanner DockPanel.Dock="Top" />
         <Border DockPanel.Dock="Top" Background="#1E3A5F" Padding="12,6" Visibility="{Binding Notice, Converter={StaticResource VisibleWhenSet}}">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Command="{Binding DismissNoticeCommand}" Content="Dismiss" />

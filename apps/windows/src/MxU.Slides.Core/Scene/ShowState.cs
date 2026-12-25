@@ -65,9 +65,11 @@ public sealed partial class ShowState
     public bool IsEmpty => Live is null && liveMedia.Count == 0 && liveOverlays.Count == 0 && !HasAlert;
 
     /// <param name="arrivesSettled">Show the slide with its automatic builds already played (a "cut" advance).</param>
+    /// <param name="occurrence">Its place in the order (a repeated chorus is one slide in many places); worked out when not given.</param>
     public void Fire(Slide slide, Presentation? presentation = null, Theme? theme = null, string? arrangementId = null,
-        DateTimeOffset? at = null, double? atHostTime = null, bool arrivesSettled = false)
+        DateTimeOffset? at = null, double? atHostTime = null, bool arrivesSettled = false, int? occurrence = null)
     {
+        var before = slideDismissAt is null ? Live : null;
         if (Live is { } outgoing && outgoing.Slide.Id != slide.Id)
         {
             Last = outgoing;
@@ -84,6 +86,7 @@ public sealed partial class ShowState
         }
         lookDismissAt.Clear();
         Live = new LiveSlide(slide, presentation, theme, arrangementId, at ?? DateTimeOffset.Now, atHostTime ?? HostClock());
+        FollowLyrics(before, Live, occurrence);
         slideAdvanceClicks.Clear();
         slideExitAt = null;
         slideDismissAt = null;
@@ -134,6 +137,7 @@ public sealed partial class ShowState
         {
             var updated = presentation.Slides.FirstOrDefault(s => s.Id == Live.Slide.Id) ?? Live.Slide;
             Live = Live with { Presentation = presentation, Slide = updated };
+            lyricsBuilt = null;
             changed = true;
         }
         if (Last?.Presentation?.Id == presentation.Id) Last = Last with { Presentation = presentation };
@@ -144,6 +148,7 @@ public sealed partial class ShowState
     {
         if (Live?.Theme?.Id != theme.Id) return;
         Live = Live with { Theme = theme };
+        lyricsBuilt = null;
         Changed?.Invoke();
     }
 
@@ -349,7 +354,8 @@ public sealed partial class ShowState
 
     /// <summary>One composition per look: the slide's own theme first, then each override.</summary>
     private List<PlaceholderAnimations.Composition> Compositions(LiveSlide live) =>
-        PlaceholderAnimations.Compositions(live.Slide, [live.Theme, .. SlideThemeOverrides], Pager);
+        // Flowing lyrics have no builds of their own to press through; a screen with another look still has its.
+        StyleOf(live) != Flowing.LyricsStyle.Slides && SlideThemeOverrides.Count == 0 ? [] : PlaceholderAnimations.Compositions(live.Slide, [live.Theme, .. SlideThemeOverrides], Pager);
 
     /// <summary>Click groups on the live slide.</summary>
     public int SlideClickCount => Live is { } live
@@ -635,7 +641,7 @@ public sealed partial class ShowState
         {
             var into = scene.Matching(layer.Id, layer.Kind, layer.Name, below);
             below = layer.Id;
-            into.Items.AddRange(layer.Items.Select(item => item.Render));
+            into.Items.AddRange(layer.Items.Select(item => item.AtRest).OfType<RenderItem>());
         }
         return scene;
     }
@@ -708,6 +714,7 @@ public sealed partial class ShowState
         if ((live.Slide.BackgroundFill ?? live.Presentation?.BackgroundFill) is { } fill
             && SlideSceneBuilder.BackdropItem(fill, canvas, $"{live.Slide.Id}-backdrop") is { } backdrop)
             scene.AddItem(backdrop, LayerKind.Slide);
+        if (look is null && AddLyrics(scene, live, canvas)) return;
 
         var theme = look ?? live.Theme;
         // Through a look, the slide uses the design it chose for that theme (if it chose one).

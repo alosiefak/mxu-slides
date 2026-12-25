@@ -1607,6 +1607,29 @@ The plan is in this PC's `settings.json` (`AppSettings.Countdown.cs`), never in 
 
 Tests: `tests/MxU.Slides.Core.Tests/Countdown/` runs pretend evenings with a pretend clock. The self-test's `Countdown` section plays a film on a stand-in screen. Give it the real one with `$env:MXU_SLIDES_TEST_COUNTDOWN = 'path to the film'`; without that it makes a plain 32-second one.
 
+## 83. The Bible trivia countdown (25 December 2026)
+
+**Media › Bible trivia…** counts down to the service with simple Bible questions. Each question has about 27 seconds: four answers, a line that runs out, then the wrong answers fade and the verse appears. The last minute is the time on its own with "Welcome to church". At zero the welcome stays up, or a film you chose (your opener) plays.
+
+**The one idea** is the same as the midnight countdown's: nothing counts. Ten times a second the app asks "how long until the service?", and `TriviaPlan.At(secondsLeft)` answers with the question that should be up and how far into it we are. So starting late, or reopening the app, joins at the right place.
+
+- `Core/Trivia/TriviaPlan.cs` is the timing. The questions share the time before the last minute exactly.
+- `Core/Trivia/TriviaQuestions.cs` holds 40 questions. A test looks up every quoted verse in the KJV built into the app. Your own questions come first; each week starts where the last one stopped.
+- `Core/Trivia/TriviaCards.cs` draws them as ordinary overlays, so the engine's own animations do the moving. A question that is joined part-way is simply fired "in the past".
+- `ViewModels/MainViewModel.Trivia.cs` puts cards up and takes them down. A slide going live, a Clear or Stop always wins.
+
+## 84. Flowing lyrics (25 December 2026)
+
+The **Lyrics** button under the slides chooses how songs look on the church screens: slide by slide, **Scrolling**, **Floating** or **Zoom**. You run the song exactly as before. One song can have its own style, from the same menu or with a line in a slide's notes: `look: column`, `look: space`, `look: tunnel` or `look: slides`. The stream's lower thirds and the stage screen are not changed.
+
+The design is Josh Nassar's Worship Lyrics for ProPresenter ([notice](THIRD-PARTY-NOTICES.md)). That one draws a web page and sends it back over NDI. Here the app's own engine draws it, so there is no second program and no delay.
+
+**The one idea.** Usually each slide replaces the last. Here the slide layer holds *every line of the song at once*, and one number says where in the song the picture is. Pressing Next slides that number from 3 to 4. `LyricsLayout.Pose(line, number)` says where each line stands for any number, even 3.4. A jump back to the chorus, or a press in the middle of a move, is only a new start and end, so nothing ever jumps.
+
+- `Core/Flowing/LyricsFlow.cs`: the lines, the moving number (`LyricsTrack`) and the three styles.
+- `Core/Scene/ShowState.LyricsFlow.cs`: puts the lines on the slide layer. The lines keep the same ids from slide to slide, which is how the transition engine knows not to dissolve them.
+- The words are drawn once and then only moved, scaled and faded, so it stays smooth.
+
 ## Things to try, to learn by doing
 
 1. **Add a section name.** Make "Spontaneous" a recognised label. In `Lyrics/Reflow.cs`, add it to the list of names just above `LabelPattern`, then add a test in `ReflowTests.cs` and run `dotnet test`.
@@ -1638,3 +1661,4 @@ Tests: `tests/MxU.Slides.Core.Tests/Countdown/` runs pretend evenings with a pre
 27. **Compare two versions.** In `tests/MxU.Slides.Core.Tests/Updates/UpdateLogicTests.cs`, find the version tests. Add a line checking that `2026.12.22.10` is newer than `2026.12.22.9`, and read `AppVersion` to see why text sorting would get it wrong (section 79).
 28. **Find the mush.** Open `tests/MxU.Slides.Core.Tests/Outputs/StreamOutputTests.cs` and find the test that checks panels are fully opaque. Change the panel's opacity in `StreamTreatments.Solidify` to 0.9, run the tests and see which one notices, then put it back (section 81).
 29. **Miss midnight.** Open `tests/MxU.Slides.Core.Tests/Countdown/CountdownTests.cs` and read `MidnightComesOnceEvenIfTheClockIsPutBack`. Then delete the line in `CountdownRun.Tick` that starts `if (zeroHost is` (and the `else` after it), run the tests, see what the congregation would have seen, and put it back (section 82).
+30. **Change how the lines move.** In `src/MxU.Slides.Core/Flowing/LyricsFlow.cs`, change `MoveSeconds` from 0.62 to 2 and run a song with **Lyrics: Scrolling**. Then press Next twice quickly and watch it carry on from where it was.

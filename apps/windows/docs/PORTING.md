@@ -728,3 +728,11 @@ The walkthrough is [phase23/stream-output.md](phase23/stream-output.md); its "Fo
 - **Windows-only:** `Core/Outputs/StreamOutput.cs`, `OutputConfiguration.Stream.cs` (rules, plan, solid panels), the Blue key (`KeyFeedMode.Blue`), the ATEM `KeOn` state, the Stream strip, the wizard and the picture cards.
 - **Shared documents:** untouched. The setup is in this PC's settings.json (`stream`); the Church/Stream/Both chip is the `stream-audience` Windows extra.
 - **Not verified:** never on a real ATEM.
+
+### Phase 29: Bible trivia and flowing lyrics
+
+Sections 83 and 84 of HOW-IT-WORKS. Windows-only: the Mac has neither.
+
+- **Windows-only:** `Core/Trivia/`, `Core/Flowing/`, `Core/Scene/ShowState.LyricsFlow.cs`, `MainViewModel.Trivia.cs`, `MainViewModel.LyricsFlow.cs`, their settings, the trivia bar and window, the Lyrics button.
+- **Touched twins of Swift files:** `ShowState.Fire` takes an optional `occurrence` and tells the lyrics; `AnimatedItem.Glide`, read first by `AnimationEvaluator.Resolve` and `AnimationTimeline.IsAnimating`. Keep these lines when porting upstream changes.
+- **Shared documents:** untouched. Both features' choices are in this PC's settings.json. `look:` is read from a slide's notes, never written.

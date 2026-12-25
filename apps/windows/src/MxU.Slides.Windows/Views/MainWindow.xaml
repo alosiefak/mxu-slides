@@ -183,6 +183,7 @@
             <f:FollowBanner xmlns:f="clr-namespace:MxU.Slides.Windows.Views.Follow" /><!-- Backing up another computer (Views/Follow) -->
             <v:UpdateBanner xmlns:v="clr-namespace:MxU.Slides.Windows.Views" x:Name="UpdateBar" /><!-- A new version is out (Views/UpdateBanner.cs) -->
             <v:CountdownBanner xmlns:v="clr-namespace:MxU.Slides.Windows.Views" x:Name="CountdownBar" /><!-- The midnight countdown: waiting, running, Stop (Views/CountdownBanner.cs) -->
+            <v:TriviaBanner xmlns:v="clr-namespace:MxU.Slides.Windows.Views" x:Name="TriviaBar" /><!-- The Bible trivia countdown (Views/TriviaBanner.cs) -->
             <Border Background="#1E3A5F" Padding="12,6" Visibility="{Binding Notice, Converter={StaticResource VisibleWhenSet}}">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Command="{Binding DismissNoticeCommand}" Content="Dismiss" />
@@ -685,7 +686,10 @@
                                 Value="{Binding Settings.ThumbnailSize}" ValueChanged="ThumbSize_Changed" ToolTip="Thumbnail size" Opacity="0.7" />
                         <!-- A music row selected in the service shows its card over the slides. -->
                         <v:ServiceMusicCard x:Name="MusicCard" />
-                        <v:SlideViewSwitch HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,144,6" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,144,6">
+                            <v:LyricsFlowButton x:Name="LyricsFlowPick" Margin="0,0,10,0" /><!-- Songs as slides or flowing (Phase 29) -->
+                            <v:SlideViewSwitch />
+                        </StackPanel>
                     </Grid>
                 </DockPanel>
             </Border>
@@ -784,6 +788,7 @@
                                    VerticalAlignment="Center" Margin="0,0,12,0" FontSize="11" />
                         <Button Click="MotionBackground_Click" Loaded="MotionBackground_Loaded" Content="Motion background…" Margin="0,0,6,0" ToolTip="Make a seamless looping animated background: aurora, light rays, bokeh, smoke, waves…" />
                         <Button Click="Opener_Click" Content="Make an opener…" Margin="0,0,6,0" ToolTip="Make a sermon-series bumper, a countdown, a photo montage cut to music or an announcement loop" />
+                        <Button Command="{Binding OpenTriviaCommand}" Content="Bible trivia…" Margin="0,0,6,0" ToolTip="A countdown to the service with simple Bible questions, then a full-screen last minute and a welcome" />
                         <Button Command="{Binding OpenCountdownCommand}" Content="Midnight countdown…" Margin="0,0,6,0" ToolTip="A countdown film that starts by itself and reaches zero at an exact time, with a practice mode" />
                         <Button Click="VideoInputs_Click" Content="Video inputs…" Margin="0,0,6,0" ToolTip="Cameras, capture cards and NDI sources" />
                         <Button Command="{Binding ImportMediaCommand}" Content="+ Import images &amp; videos" />

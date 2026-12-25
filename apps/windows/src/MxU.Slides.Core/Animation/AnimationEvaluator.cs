@@ -72,6 +72,7 @@ public static class AnimationEvaluator
     /// </summary>
     public static List<ResolvedItem> Resolve(AnimatedItem item, SceneSize canvasSize, double hostTime, TextBlockHeight? blockHeight = null)
     {
+        if (item.Glide is { } glide) return glide.Resolve(item, hostTime) is { } line ? [line] : [];
         // Text on a path flows along it (a ticker) rather than rolling as a block, as on the Mac.
         if (item.Render.Content is not ItemContent.Text { Styled: var text } || item.Scroll is not { Speed: > 0 } scroll
             || PathTextLayout.IsPathText(text))

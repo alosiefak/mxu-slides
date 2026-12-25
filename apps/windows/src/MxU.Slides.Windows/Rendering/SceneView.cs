@@ -636,7 +636,7 @@ public sealed partial class SceneView : FrameworkElement
             var into = still.Matching(layer.Id, layer.Kind, layer.Name, below);
             below = layer.Id;
             into.Placed = layer.Placed;
-            into.Items.AddRange(layer.Items.Select(item => item.Render));
+            into.Items.AddRange(layer.Items.Select(item => item.AtRest).OfType<RenderItem>());
         }
         return still;
     }

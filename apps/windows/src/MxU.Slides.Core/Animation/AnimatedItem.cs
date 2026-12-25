@@ -158,6 +158,12 @@ public sealed record AnimatedItem
     public double FillOpacity { get; init; } = 1;
     public SceneBlockScroll? Scroll { get; init; }
 
+    /// <summary>A line of flowing lyrics: where it stands follows the song (Core/Flowing).</summary>
+    public Flowing.LyricGlide? Glide { get; init; }
+
+    /// <summary>The item in a picture that doesn't move; null when it isn't in it.</summary>
+    public RenderItem? AtRest => Glide is null ? Render : Glide.AtRest(Render);
+
     public string Id => Render.Id;
 
     public static implicit operator AnimatedItem(RenderItem item) => new() { Render = item };

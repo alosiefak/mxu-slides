@@ -95,6 +95,7 @@ public static class AnimationTimeline
 
     private static bool IsAnimating(AnimatedItem item, double now, bool tickers)
     {
+        if (item.Glide?.Track.IsMoving(now) == true) return true;
         if (item.Render.Content is ItemContent.Text && item.Scroll is { Speed: > 0 }) return true;
         // A ticker is drawn afresh every frame while it's up, as the Mac does (even once a repeat count runs out).
         if (tickers && item.Render.Content is ItemContent.Text { Styled: var styled } && PathTextLayout.IsMoving(styled)) return true;

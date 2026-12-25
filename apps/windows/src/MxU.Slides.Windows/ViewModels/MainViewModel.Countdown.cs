@@ -57,7 +57,7 @@ public sealed partial class MainViewModel
     /// <summary>Picks up a countdown that was ready when the app closed. Called once the screens are up, so a late start shows at once.</summary>
     internal void InitializeCountdown()
     {
-        if (Outputs is { } outputs) outputs.AlsoAwake = () => CountdownNeedsAwake;
+        if (Outputs is { } outputs) outputs.AlsoAwake = () => CountdownNeedsAwake || TriviaNeedsAwake;
         if (!MidnightPlan.Armed) return;
         // Opened after it was all over (the next morning): there is nothing left to do.
         if (MidnightPlan.At(CountdownNow(), CountdownFilm?.DurationSeconds).Phase == CountdownPhase.Finished) SaveCountdown(MidnightPlan with { Armed = false });

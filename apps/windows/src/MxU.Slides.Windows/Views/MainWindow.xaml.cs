@@ -62,6 +62,7 @@ public partial class MainWindow : Window
         model.RenderOutputs(SceneTransition.Cut);
         UpdateOutputStatus();
         model.InitializeCountdown(); // a midnight countdown that was ready goes on waiting, or joins late
+        model.InitializeTrivia(); // and so does the Bible trivia countdown
         Log.Info($"Main window ready; {Displays.All().Count} display(s) connected");
     }
 
