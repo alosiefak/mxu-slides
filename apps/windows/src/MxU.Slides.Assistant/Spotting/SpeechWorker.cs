@@ -47,6 +47,7 @@ public static class SpeechWorker
     public static bool RunIfAsked(string[] args)
     {
         if (!args.Contains(Switch)) return false;
+        EndQuietlyOnNativeFailure();
         try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.BelowNormal; }
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         var output = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true };
@@ -88,6 +89,22 @@ public static class SpeechWorker
         worker.Join();
         return true;
     }
+
+    /// <summary>
+    /// Whisper's native code gives up on a damaged model by calling C's abort(). By default Windows
+    /// then holds the dying process for up to 20 seconds while it writes an error report, and the app
+    /// can't bring in Windows' recognizer until it has gone. This asks abort() to end this process
+    /// (the worker only, never the app) straight away; the app still logs how it ended.
+    /// </summary>
+    private static void EndQuietlyOnNativeFailure()
+    {
+        const uint writeMessage = 1, reportFault = 2; // _WRITE_ABORT_MSG, _CALL_REPORTFAULT
+        try { _ = SetAbortBehavior(0, writeMessage | reportFault); }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { } // the slower ending still works
+    }
+
+    [System.Runtime.InteropServices.DllImport("ucrtbase.dll", EntryPoint = "_set_abort_behavior", CallingConvention = System.Runtime.InteropServices.CallingConvention.Cdecl)]
+    private static extern uint SetAbortBehavior(uint flags, uint mask);
 
     /// <summary>The installed recognizer to use: the PC's own English if it has one, else US English; null when none is installed.</summary>
     public static RecognizerInfo? Recognizer()
